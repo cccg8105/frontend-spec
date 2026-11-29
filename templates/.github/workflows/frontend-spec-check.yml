@@ -18,7 +18,9 @@ jobs:
           python-version: "3.12"
 
       - name: Install frontend-spec CLI
-        run: python -m pip install --no-cache-dir "git+https://github.com/cccg8105/frontend-spec.git@v{{FRAMEWORK_VERSION}}"
+        run: |
+          python -m pip install --no-cache-dir "git+https://github.com/cccg8105/frontend-spec.git@v{{FRAMEWORK_VERSION}}" || \
+          python -m pip install --no-cache-dir "git+https://github.com/cccg8105/frontend-spec.git@main"
 
       - name: Validate specification integrity
         run: frontend-spec check

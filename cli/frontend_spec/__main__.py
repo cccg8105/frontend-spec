@@ -146,6 +146,11 @@ def main() -> None:
         action="store_true",
         help="Consulta alertas abiertas de Dependabot en GitHub mediante GitHub CLI (gh)",
     )
+    chk_p.add_argument(
+        "--strict-backlog",
+        action="store_true",
+        help="Exige que todo flujo UF-*.md activo este cubierto por un REQ-UI-* en pending.md o changelog.md",
+    )
     chk_p.add_argument("--dir", default=".", help="Directorio del proyecto")
 
     res_p = subparsers.add_parser(
@@ -215,6 +220,7 @@ def main() -> None:
             check_staged=args.staged,
             strict_tokens=args.strict_tokens,
             check_security=args.security,
+            strict_backlog=args.strict_backlog,
         )
         sys.exit(0 if ok else 1)
     elif args.command == "resolve":

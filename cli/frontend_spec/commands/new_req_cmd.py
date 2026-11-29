@@ -73,6 +73,34 @@ def _resolve_component_artifact(
     return f"{src_dir}/features/{dom}/{slug_pascal}.tsx"
 
 
+def _insert_req_under_milestone(pending_content: str, req_block: str, target_version: str) -> str:
+    """Inserta req_block bajo '## Milestone <ver_header>' o crea la seccion al final."""
+    clean_ver = target_version.strip()
+    ver_header = clean_ver if clean_ver.startswith("v") else f"v{clean_ver}"
+    heading_re = re.compile(
+        rf"^##[ \t]+Milestone[ \t]+{re.escape(ver_header)}[ \t]*$", re.MULTILINE
+    )
+    match = heading_re.search(pending_content)
+
+    if match:
+        next_ms = re.search(
+            r"\n(?:---\s*\n+)?##\s+Milestone\s+", pending_content[match.end() :]
+        )
+        sec_end = match.end() + next_ms.start() if next_ms else len(pending_content)
+        sec_body = pending_content[match.end() : sec_end]
+        sec_body = re.sub(
+            r"\*\(Sin requerimientos pendientes[^\n]*?\)\.?\*", "", sec_body
+        ).strip()
+        if sec_body:
+            new_sec = f"\n\n{sec_body}\n\n{req_block.strip()}\n"
+        else:
+            new_sec = f"\n\n{req_block.strip()}\n"
+        return pending_content[: match.end()] + new_sec + pending_content[sec_end:]
+
+    base = pending_content.rstrip()
+    return f"{base}\n\n---\n\n## Milestone {ver_header}\n\n{req_block.strip()}\n"
+
+
 def run_new_req(
     project_root: Path,
     title: Optional[str] = None,
@@ -197,7 +225,8 @@ def run_new_req(
 - [ ] Pruebas unitarias (`axe-core`) y E2E Playwright en viewports pasando al 100%.
 """
 
-    pending_file.write_text(pending_content.rstrip() + "\n" + req_block, encoding="utf-8")
+    updated_pending = _insert_req_under_milestone(pending_content, req_block, target_version)
+    pending_file.write_text(updated_pending, encoding="utf-8")
 
     if from_audit and _mark_audit_promoted(project_root, from_audit, req_id):
         print(f"[OK] Estado actualizado en audit-proposals.md: Promovido a {req_id}")

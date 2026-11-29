@@ -40,9 +40,10 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
 4. **Historial Rolling Window:** Mantén `## Historial de Revisiones` con un máximo de **3 filas** por documento.
 
 ### Paso 3: Backlog y Puerta de Enlace (`/plan`)
-1. Registra `[REQ-UI-DOMINIO-XXX]` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`.
-2. Genera el test inicial (*Spec-First*) con `.spec/templates/_template_ui_test.md` (y `_template_e2e_test.md` en flujos críticos).
-3. Presenta el plan acotado a las fronteras del `REQ-UI-*` (`/plan`) y **detén la ejecución hasta recibir aprobación explícita**.
+1. **Trazabilidad obligatoria `UF-* -> REQ-UI-*`:** Todo flujo `docs/functional/user-flows/UF-*.md` creado en Greenfield debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`. Propón iteraciones por `Versión Objetivo` (`v0.2.0` para el MVP, `v0.3.0`+ para las siguientes iteraciones) registrando cada requerimiento con `fspec req:new ... --version v0.X.0`.
+2. Sincroniza índices y valida integridad con `fspec sync` y `fspec check` (usa `fspec check --strict-backlog` para exigir cobertura de todo `UF-*.md` activo).
+3. Genera el test inicial (*Spec-First*) con `.spec/templates/_template_ui_test.md` (y `_template_e2e_test.md` en flujos críticos).
+4. Presenta el plan acotado a las fronteras del `REQ-UI-*` (`/plan`) y **detén la ejecución hasta recibir aprobación explícita**.
 
 ---
 

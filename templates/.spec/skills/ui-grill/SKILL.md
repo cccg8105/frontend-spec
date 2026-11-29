@@ -30,5 +30,6 @@ Esta skill activa el modo de entrevista arquitectónica y visual previa para eli
 
 ## Protocolo de Cierre
 Al despejar las decisiones abiertas:
-1. Resume brevemente los acuerdos alcanzados (tokens, estados, rutas e invariantes).
-2. Formaliza los artefactos afectados (`UF-*`, `tokens-and-themes.md`, `routing-and-rendering.md`, `component-hierarchy.md`, `data-fetching-and-state.md`) y registra el `REQ-UI-*` en `docs/backlog/pending.md` (o la entrada `AUDIT-UI-*` si es triage Brownfield).
+1. Resume brevemente los acuerdos alcanzados (tokens, estados, rutas e invariantes) y propón las iteraciones por `Versión Objetivo` (`v0.2.0` para el MVP, `v0.3.0`+ para las siguientes iteraciones).
+2. Formaliza los artefactos afectados (`UF-*`, `tokens-and-themes.md`, `routing-and-rendering.md`, `component-hierarchy.md`, `data-fetching-and-state.md`) y vincula cada `UF-*.md` creado en Greenfield con su `REQ-UI-*` en `docs/backlog/pending.md` mediante `fspec req:new ... --version v0.X.0` (o la entrada `AUDIT-UI-*` si es triage Brownfield).
+3. Ejecuta `fspec sync` y `fspec check --strict-backlog` (o `fspec check`) para verificar trazabilidad sin flujos huérfanos.
