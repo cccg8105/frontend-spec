@@ -153,8 +153,43 @@ def _verify_staged_commits(
         )
 
 
+def _collect_declared_functional_refs(docs_dir: Path) -> Tuple[Set[str], Set[str]]:
+    """Recolecta rutas posix e IDs UF-* declarados en pending.md y changelog.md."""
+    declared_paths: Set[str] = set()
+    declared_ids: Set[str] = set()
+    backlog_dir = docs_dir / "backlog"
+
+    for fname in ("pending.md", "changelog.md"):
+        fpath = backlog_dir / fname
+        if not fpath.exists():
+            continue
+        raw = fpath.read_text(encoding="utf-8")
+        stripped = re.sub(r"```.*?```", "", raw, flags=re.DOTALL)
+        blocks = re.findall(
+            r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+(?:Milestone|Release)|\Z)",
+            stripped,
+            re.DOTALL,
+        )
+        for block in blocks:
+            req_data = extract_requirement_data(block)
+            func_ref = (req_data["references"]["functional"] or "").strip()
+            if not func_ref or func_ref.upper().startswith("N/A"):
+                continue
+            norm_path = func_ref.replace("\\", "/").lstrip("./")
+            declared_paths.add(norm_path)
+            m_id = re.search(r"\b(UF-[A-Z0-9]+-\d+)\b", func_ref, re.IGNORECASE)
+            if m_id:
+                declared_ids.add(m_id.group(1).upper())
+
+    return declared_paths, declared_ids
+
+
 def _validate_functional_docs(
-    docs_dir: Path, uf_schema: Dict, errors: List[str], warnings: List[str]
+    docs_dir: Path,
+    uf_schema: Dict,
+    errors: List[str],
+    warnings: List[str],
+    strict_backlog: bool = False,
 ) -> None:
     func_dir = docs_dir / "functional"
     func_index = func_dir / "index.md"
@@ -195,6 +230,9 @@ def _validate_functional_docs(
                                 f"El flujo '{uf.name}' no figura en el sub-indice de {domain_dir.name}"
                             )
 
+    declared_paths, declared_ids = _collect_declared_functional_refs(docs_dir)
+    project_root = docs_dir.parent
+
     for uf_path in uf_candidates:
         _check_markdown_links(uf_path, errors)
         uf_data, has_fm = extract_user_flow_data(uf_path.read_text(encoding="utf-8"))
@@ -202,6 +240,28 @@ def _validate_functional_docs(
             warnings.append(f"Flujo '{uf_path.name}': falta cabecera YAML Frontmatter")
         if uf_schema:
             errors.extend(validate_against_schema(uf_data, uf_schema, path=uf_path.name))
+
+        uf_status = str(uf_data.get("status") or "").strip()
+        if uf_status == "As-Is (Brownfield)":
+            continue
+
+        rel_posix = uf_path.relative_to(project_root).as_posix()
+        uf_id = str(uf_data.get("id") or "").strip().upper()
+        if not uf_id:
+            m_stem = re.search(r"\b(UF-[A-Z0-9]+-\d+)\b", uf_path.stem, re.IGNORECASE)
+            if m_stem:
+                uf_id = m_stem.group(1).upper()
+
+        is_covered = (rel_posix in declared_paths) or (bool(uf_id) and uf_id in declared_ids)
+        if not is_covered:
+            cov_msg = (
+                f"Flujo '{rel_posix}' ({uf_id or uf_path.stem}) sin cobertura de REQ-UI-* "
+                "en docs/backlog/pending.md ni docs/backlog/changelog.md"
+            )
+            if strict_backlog:
+                errors.append(cov_msg)
+            else:
+                warnings.append(cov_msg)
 
 
 def _validate_design_and_technical_docs(
@@ -300,9 +360,10 @@ def _validate_backlog(
         return declared_artifacts, has_active_reqs
 
     content = pending_file.read_text(encoding="utf-8")
+    stripped_content = re.sub(r"```.*?```", "", content, flags=re.DOTALL)
     raw_blocks = re.findall(
         r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
-        content,
+        stripped_content,
         re.DOTALL,
     )
     print(f"[INFO] Requerimientos activos analizados en backlog: {len(raw_blocks)}")
@@ -496,6 +557,7 @@ def run_check(
     check_staged: bool = False,
     strict_tokens: bool = False,
     check_security: bool = False,
+    strict_backlog: bool = False,
 ) -> bool:
     """Ejecuta auditoria integral de especificaciones, esquemas, enlaces y commits staged."""
     project_root = Path(project_root).resolve()
@@ -512,7 +574,7 @@ def run_check(
     uf_schema = load_json_schema("user-flow.schema.json") or {}
     req_schema = load_json_schema("requirement.schema.json") or {}
 
-    _validate_functional_docs(docs_dir, uf_schema, errors, warnings)
+    _validate_functional_docs(docs_dir, uf_schema, errors, warnings, strict_backlog=strict_backlog)
     _validate_design_and_technical_docs(docs_dir, errors, warnings)
     declared_artifacts, has_active_reqs = _validate_backlog(project_root, docs_dir, req_schema, errors)
     _validate_spec_json_sidecars(project_root, errors)

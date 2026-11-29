@@ -96,7 +96,8 @@ En esta etapa aún no existe `src/` ni `package.json`:
 
 1. Trabaja con el agente (`/ui-grill` o `/grill-me`) para redactar los primeros flujos UX en `docs/functional/user-flows/UF-*.md`.
 2. Define la identidad visual en `docs/design/tokens-and-themes.md` y los contratos base en `docs/technical/` (opcionalmente respaldados con sidecars `.spec/specs/*.json` validados contra `schemas/`).
-3. Registra `REQ-UI-CORE-001` en `docs/backlog/pending.md` declarando en **Fronteras y Artefactos** la creación del proyecto base (`package.json`, configuración del framework, tokens y App Shell) y aprueba el plan antes de generar código.
+3. Vincula cada `UF-*.md` creado a su `REQ-UI-*` en `docs/backlog/pending.md` organizando el roadmap por `Versión Objetivo` (`v0.2.0` para el MVP y `v0.3.0`+ para siguientes iteraciones) mediante `fspec req:new ... --version v0.X.0`. Para `REQ-UI-CORE-001`, declara en **Fronteras y Artefactos** la creación del proyecto base (`package.json`, configuración del framework, tokens y App Shell) y aprueba el plan antes de generar código.
+4. Valida la trazabilidad completa del backlog antes de pasar a implementación con `fspec sync` y `fspec check --strict-backlog`.
 
 ### Paso 3: Materialización del scaffold y sincronización del stack
 
