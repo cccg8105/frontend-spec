@@ -134,4 +134,14 @@ def run_resolve(
         except Exception:
             pass
 
+    tech_refs_match = re.search(
+        r"-\s*\*\*Referencias?\s+T[eé]cnicas?:\*\*\s*([^\r\n]+)",
+        req_block,
+        re.IGNORECASE,
+    )
+    if tech_refs_match:
+        raw_refs = tech_refs_match.group(1).strip()
+        if raw_refs and not re.match(r"^`?N/A\b", raw_refs, re.IGNORECASE):
+            print(f"[INFO] Checklist Pre-Resolve (Referencias Tecnicas a confirmar/actualizar): {raw_refs}")
+
     return True

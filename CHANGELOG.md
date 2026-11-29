@@ -31,6 +31,9 @@ Las versiones del framework se estructuran bajo `MAJOR.MINOR.PATCH` (mientras el
 ### Fixed
 - Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para alinear el CI con versiones activas disponibles en runners `ubuntu-latest` (Ubuntu 26.04) y `windows-latest`.
 
+### Planned
+- Compuerta obligatoria `Pre-Resolve` de revisión y actualización de documentación técnica y de diseño (`tokens-and-themes.md`, `component-hierarchy.md`, `routing-and-rendering.md`, `data-fetching-and-state.md`, `tech-stack.md`, `deployment-strategy.md`) por iteración en `04_execute_requirement.md`, `AGENTS.md`, `frontend-spec/SKILL.md`, `guides/03-daily-workflow-two-speeds.md` y recordatorio de `Referencia Técnica` en `resolve_cmd.py`.
+
 ---
 
 ## [1.3.0] - 2026-11-14

@@ -13,6 +13,6 @@
    - Ejecuta la suite unitaria/componente (Vitest/Jest + Testing Library + `axe-core`) hasta obtener 100% de éxito sin omisiones.
    - En flujos `MAJOR`/`MINOR` con navegación o responsive crítico, ejecuta la suite Playwright E2E verificando `@axe-core/playwright`, modo oscuro y viewports (`390x844`, `768x1024`, `1280x800`) sin `overflow-x`.
    - Realiza auditoría del diff (`/code-review`) comprobando ausencia de CSS quemado, code smells, fugas de estado servidor a stores globales o XSS.
-4. **Cierre y Graphify:**
-   - Marca `[x]` los criterios cumplidos en `docs/backlog/pending.md`, actualiza los catálogos afectados (`docs/functional/index.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`) y registra la entrega en `docs/backlog/changelog.md`.
+4. **Cierre Pre-Resolve y Graphify:**
+   - Marca `[x]` los criterios cumplidos en `docs/backlog/pending.md`, actualiza los catálogos afectados (`docs/functional/index.md`, `docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`, `docs/technical/data-fetching-and-state.md`, `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md` cuando aplique, manteniendo `## Historial de Revisiones` <= 3 filas) o confirma `Sin impacto tecnico/diseno`, y registra la entrega en `docs/backlog/changelog.md`.
    - Si existe `graphify-out/`, ejecuta `graphify update` respetando `.graphifyignore`.

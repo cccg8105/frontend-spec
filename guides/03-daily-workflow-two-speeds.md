@@ -43,7 +43,7 @@ Aplica para nuevas vistas, rutas, componentes complejos, cambios en el sistema d
    fspec req:new "Tabla de analitica con exportacion CSV" --domain DASH --impact MINOR --uf docs/functional/user-flows/UF-DASH-001-analytics-datatable.md
    ```
    El agente prepara el plan de fronteras exactas (`[NEW]`, `[MODIFY]`, `[DELETE]`) y los tests iniciales (Vitest/Testing Library + `axe-core`, y Playwright E2E si el flujo es crítico). **La ejecución se detiene hasta tu aprobación (`/ui-plan` o `/plan`).**
-5. **Implementación, Verificación, Integración (`Staging`) y Release (`Producción`):** Tras implementar únicamente los archivos declarados y aprobar pruebas unitarias, a11y, E2E y `/code-review`:
+5. **Implementación, Verificación, Cierre Pre-Resolve, Integración (`Staging`) y Release (`Producción`):** Tras implementar únicamente los archivos declarados y aprobar pruebas unitarias, a11y, E2E y `/code-review`, confirma o actualiza los documentos impactados (`tokens-and-themes.md`, `component-hierarchy.md`, `routing-and-rendering.md`, `data-fetching-and-state.md`, `tech-stack.md` y `deployment-strategy.md` cuando aplique, manteniendo `## Historial de Revisiones` <= 3 filas) o declara `Sin impacto tecnico/diseno`:
    ```bash
    fspec sync
    fspec check

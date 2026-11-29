@@ -65,7 +65,7 @@ Si una solicitud toca una ruta o módulo listado en `docs/functional/index.md` b
 
 ## CICLO OBLIGATORIO DE GRAPHIFY Y REVISIÓN
 1. **Antes de Editar:** Si existe `graphify-out/graph.json`, consulta dependencias (`graphify query` / `graphify path`).
-2. **Al Finalizar Tests:** Revisa el diff (`/code-review`) verificando reglas anti-AI slop, ausencia de valores CSS quemados y foco accesible, y ejecuta `graphify update` respetando `.graphifyignore`.
+2. **Al Finalizar Tests (Cierre Pre-Resolve):** Revisa el diff (`/code-review`) verificando reglas anti-AI slop, ausencia de valores CSS quemados y foco accesible, ejecuta `graphify update` respetando `.graphifyignore`, y antes de `fspec resolve` confirma o actualiza los documentos impactados (`docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`, `docs/technical/data-fetching-and-state.md`, `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md`) manteniendo `## Historial de Revisiones` <= 3 filas, o declara explícitamente `Sin impacto tecnico/diseno`.
 
 ---
 
