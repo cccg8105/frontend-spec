@@ -408,6 +408,21 @@ def _validate_backlog(
                     f"{req_id}: la Referencia Tecnica '{t_ref}' no existe en disco"
                 )
 
+        change_spec_ref = req_data["references"].get("change_spec", "")
+        if not is_patch and not change_spec_ref:
+            errors.append(
+                f"{req_id}: todo requerimiento {req_data['impact_type'] or 'MAJOR/MINOR'} debe declarar "
+                "'- **Detalle de Cambio:**' (usa '--with-change-spec' en 'req:new')"
+            )
+        elif change_spec_ref:
+            change_spec_path = project_root / change_spec_ref
+            if not change_spec_path.is_file():
+                errors.append(
+                    f"{req_id}: el Detalle de Cambio '{change_spec_ref}' no existe en disco"
+                )
+            else:
+                _check_markdown_links(change_spec_path, errors)
+
         for art in req_data["boundaries"]["artifacts"]:
             norm_path = art["path"].replace("\\", "/").lstrip("./")
             declared_artifacts.add(norm_path)

@@ -134,6 +134,18 @@ def run_resolve(
         except Exception:
             pass
 
+    func_ref_match = re.search(
+        r"-\s*\*\*Referencia\s+Funcional:\*\*\s*([^\r\n]+)",
+        req_block,
+        re.IGNORECASE,
+    )
+    if func_ref_match:
+        raw_func = func_ref_match.group(1).strip()
+        if raw_func and not re.match(r"^`?N/A\b", raw_func, re.IGNORECASE):
+            print(
+                f"[INFO] Checklist Pre-Resolve (Documentos Vivos Funcionales a confirmar/enriquecer): {raw_func}"
+            )
+
     tech_refs_match = re.search(
         r"-\s*\*\*Referencias?\s+T[eé]cnicas?:\*\*\s*([^\r\n]+)",
         req_block,

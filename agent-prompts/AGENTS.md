@@ -16,8 +16,8 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
 
 | Tipo de Cambio | Impacto | Carril Activado | Ceremonia Requerida |
 | :--- | :--- | :--- | :--- |
-| Nuevas vistas, rutas, componentes complejos, cambio de sistema de diseño o upgrade `MAJOR` de dependencias que altere `src/` | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/ui-grill`) -> Flujo UX (`UF-*`) + Matriz Heurística FSM -> Tokens/Rutas/Componentes/Estado -> Test *Spec-First* (Unit+`axe` / Playwright E2E) -> `pending.md` -> Gatekeeper `/plan`. |
-| Ajuste cosmético menor, fix de accesibilidad, bug de estado local o parche de seguridad compatible / `overrides` en lockfile sin alterar rutas/contratos | `PATCH` | **Carril Fast-Track (Micro-Spec)** | Omite crear nuevos flujos UX (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra bloque compacto en `pending.md` (ej. dominio `SEC`), aplica `/diagnose` (o diagnóstico `gh`) + test de regresión en rojo, pide confirmación breve y aplica el fix. |
+| Nuevas vistas, rutas, componentes complejos, cambio de sistema de diseño o upgrade `MAJOR` de dependencias que altere `src/` | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/ui-grill`) -> Enriquecer o crear Flujo UX (`UF-*`) + Matriz Heurística FSM -> Tokens/Rutas/Componentes/Estado -> Detalle de Cambio (`--with-change-spec`) + Test *Spec-First* (Unit+`axe` / Playwright E2E) -> `pending.md` -> Gatekeeper `/plan`. |
+| Ajuste cosmético menor, fix de accesibilidad, bug de estado local o parche de seguridad compatible / `overrides` en lockfile sin alterar rutas/contratos | `PATCH` | **Carril Fast-Track (Micro-Spec)** | Omite crear flujos UX nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`), pero si el fix descubre un estado borde o regla a11y faltante en un flujo existente, vincula y enriquece ese `UF-*` mediante `--uf`. Registra bloque compacto en `pending.md` (con `--with-change-spec` opcional si hay diagnostico complejo), aplica `/diagnose` + test de regresión en rojo, pide confirmación breve y aplica el fix. |
 
 ---
 
@@ -29,7 +29,7 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
 3. Si persisten ambigüedades, pregunta sobre máquina de estados, estados borde (`loading`/`empty`/`error`), guardias de ruta, responsive y foco por teclado.
 
 ### Paso 2: Especificación Viva, Tokens y Matriz Heurística FSM
-1. **Flujo UX:** Crea o actualiza `docs/functional/user-flows/UF-[DOMINIO]-[NUM]-[slug].md` usando `.spec/templates/_template_user_flow.md`.
+1. **Regla "Enriquecer antes de crear" (Flujo UX):** Consulta primero `docs/functional/index.md`. Si ya existe un `UF-*` para la ruta o capacidad afectada, actualizalo (enriqueciendo estados borde, invariantes FSM o accesibilidad) y registra la modificacion en su tabla `## Historial de Revisiones` (maximo **3 filas** Rolling Window). Solo crea un `docs/functional/user-flows/UF-[DOMINIO]-[NUM]-[slug].md` nuevo desde `.spec/templates/_template_user_flow.md` cuando represente una capacidad o ruta genuinamente nueva.
 2. **Evaluación Autónoma FSM:** Aplica la Matriz Heurística de `.spec/templates/ui-contracts-guidelines.md` (obligatorio en pagos/mutaciones críticas, wizards, widgets complejos o guardias de sesión; omitir en presentacionales puros).
 3. **Diseño e Ingeniería:** Actualiza únicamente los documentos técnicos afectados:
    - `docs/design/tokens-and-themes.md` (simetría claro/oscuro, contraste WCAG, mapeo a variables CSS).
@@ -39,9 +39,10 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
    - `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md` si cambian Web Vitals, políticas XSS/CSP, variables públicas o pipeline.
 4. **Historial Rolling Window:** Mantén `## Historial de Revisiones` con un máximo de **3 filas** por documento.
 
-### Paso 3: Backlog y Puerta de Enlace (`/plan`)
-1. **Trazabilidad obligatoria `UF-* -> REQ-UI-*`:** Todo flujo `docs/functional/user-flows/UF-*.md` creado en Greenfield debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`. Propón iteraciones por `Versión Objetivo` (`v0.2.0` para el MVP, `v0.3.0`+ para las siguientes iteraciones) registrando cada requerimiento con `fspec req:new ... --version v0.X.0`.
-2. Sincroniza índices y valida integridad con `fspec sync` y `fspec check` (usa `fspec check --strict-backlog` para exigir cobertura de todo `UF-*.md` activo).
+### Paso 3: Backlog, Detalle de Cambio (Capa 3) y Puerta de Enlace (`/plan`)
+1. **Trazabilidad obligatoria `UF-* -> REQ-UI-* -> Change Spec`:** Todo flujo `docs/functional/user-flows/UF-*.md` debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`. En `MAJOR` y `MINOR` es obligatorio generar y enlazar el **Detalle de Cambio** (`docs/backlog/changes/<REQ-ID>.md`) usando `--with-change-spec`:
+   `fspec req:new ... --version v0.X.0 --with-change-spec`.
+2. Sincroniza índices y valida integridad con `fspec sync` y `fspec check` (usa `fspec check --strict-backlog` para exigir cobertura de todo `UF-*.md` activo y validar los enlaces del Detalle de Cambio).
 3. Genera el test inicial (*Spec-First*) con `.spec/templates/_template_ui_test.md` (y `_template_e2e_test.md` en flujos críticos).
 4. Presenta el plan acotado a las fronteras del `REQ-UI-*` (`/plan`) y **detén la ejecución hasta recibir aprobación explícita**.
 
@@ -49,7 +50,7 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
 
 ## FLUJO DEL CARRIL FAST-TRACK (`PATCH` / Hotfix)
 1. Verifica que no cambia rutas públicas, contratos de API ni APIs públicas de componentes compartidos.
-2. Registra bloque compacto `REQ-UI-[DOMINIO]-[XXX]` con `Referencia Funcional: N/A (PATCH / Fast-Track)` en `docs/backlog/pending.md`.
+2. Registra bloque compacto `REQ-UI-[DOMINIO]-[XXX]` en `docs/backlog/pending.md`: usa `Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto, o vincula un `UF-*` existente mediante `--uf` cuando el fix revele estados borde o reglas de accesibilidad faltantes para enriquecerlo. Usa `--with-change-spec` de forma opcional si el diagnóstico `/diagnose` requiere documentar el análisis paso a paso.
 3. Solicita confirmación breve listando los archivos exactos a tocar.
 4. Ejecuta `/diagnose` (reproduce, aísla, formula hipótesis) y escribe primero el test de regresión en rojo antes de aplicar la corrección mínima.
 
@@ -65,7 +66,7 @@ Si una solicitud toca una ruta o módulo listado en `docs/functional/index.md` b
 
 ## CICLO OBLIGATORIO DE GRAPHIFY Y REVISIÓN
 1. **Antes de Editar:** Si existe `graphify-out/graph.json`, consulta dependencias (`graphify query` / `graphify path`).
-2. **Al Finalizar Tests (Cierre Pre-Resolve):** Revisa el diff (`/code-review`) verificando reglas anti-AI slop, ausencia de valores CSS quemados y foco accesible, ejecuta `graphify update` respetando `.graphifyignore`, y antes de `fspec resolve` confirma o actualiza los documentos impactados (`docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`, `docs/technical/data-fetching-and-state.md`, `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md`) manteniendo `## Historial de Revisiones` <= 3 filas, o declara explícitamente `Sin impacto tecnico/diseno`.
+2. **Al Finalizar Tests (Cierre Pre-Resolve):** Revisa el diff (`/code-review`) verificando reglas anti-AI slop, ausencia de valores CSS quemados y foco accesible, ejecuta `graphify update` respetando `.graphifyignore`, y ejecuta `fspec resolve REQ-UI-*` atendiendo el **Checklist Pre-Resolve**: confirma o enriquece tanto los **Documentos Vivos Funcionales (`UF-*`)** (incluso en `PATCH` si se descubrieron estados borde o reglas a11y faltantes) como las **Referencias Técnicas y de Diseño** impactadas (`docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`, `docs/technical/data-fetching-and-state.md`, `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md`) manteniendo `## Historial de Revisiones` <= 3 filas, o declara explícitamente `Sin impacto tecnico/diseno`. El enlace `- **Detalle de Cambio:**` se preserva en `docs/backlog/changelog.md`.
 
 ---
 

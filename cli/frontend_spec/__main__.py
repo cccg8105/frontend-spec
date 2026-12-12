@@ -115,6 +115,12 @@ def main() -> None:
     req_p.add_argument("--uf", dest="uf_ref", default=None, help="Ruta al flujo UX UF-*.md vinculado")
     req_p.add_argument("--tokens", default=None, help="Tokens semanticos consumidos separados por coma")
     req_p.add_argument("--fast-track", action="store_true", help="Fuerza carril ligero PATCH/Micro-Spec")
+    req_p.add_argument(
+        "--with-change-spec",
+        action="store_true",
+        default=False,
+        help="Crea y enlaza docs/backlog/changes/<REQ-ID>.md desde el blueprint canonico",
+    )
     req_p.add_argument("--from-audit", dest="from_audit", default=None, help="ID AUDIT-UI-* a promover")
     req_p.add_argument("--dir", default=".", help="Directorio del proyecto")
 
@@ -210,6 +216,7 @@ def main() -> None:
             tokens=args.tokens,
             fast_track=args.fast_track,
             from_audit=args.from_audit,
+            with_change_spec=args.with_change_spec,
         )
         sys.exit(0 if req_id else 1)
     elif args.command == "sync":
