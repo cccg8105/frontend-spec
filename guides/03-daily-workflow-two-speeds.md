@@ -6,22 +6,39 @@ Una vez inicializado el repositorio (Greenfield o Brownfield), todo cambio de c�
 
 ---
 
+## Modelo Documental de 3 Capas
+
+`frontend-spec` separa la verdad viva del producto, el contrato operativo de cada iteración y el diseño táctico de cada cambio en tres capas acopladas:
+
+```mermaid
+flowchart LR
+    L1["Capa 1: Documentos Vivos (docs/functional, design, technical)"] -->|"Referencia Funcional y Tecnica"| L2["Capa 2: Backlog y Fronteras (docs/backlog/pending.md y changelog.md)"]
+    L2 -->|"--with-change-spec"| L3["Capa 3: Detalle de Cambio (docs/backlog/changes/REQ-UI-*.md)"]
+    L3 -->|"Delta y Checklist Pre-Resolve"| L1
+```
+
+- **Regla "Enriquecer antes de crear":** Antes de abrir un `UF-*` nuevo, consulta `docs/functional/index.md`; si la ruta o capacidad ya existe, enriquece el `UF-*` actual y registra el ajuste en `## Historial de Revisiones` (Rolling Window `<= 3` filas).
+- **Detalle de Cambio (`--with-change-spec`):** Obligatorio en `MAJOR` y `MINOR` (`docs/backlog/changes/<REQ-ID>.md` desde `.spec/templates/_template_change_spec.md`), y opcional en `PATCH`. Su enlace `- **Detalle de Cambio:**` se preserva en `changelog.md` al resolver.
+
+---
+
 ## Árbol de Decisión de Dos Velocidades
 
 ```mermaid
 flowchart TD
     S["Solicitud de Cambio UI"] --> Q{"Altera rutas, props publicas, tokens globales o contratos API?"}
-    Q -->|"Si (MAJOR / MINOR)"| F1["Carril Completo: Entrevista /ui-grill"]
-    F1 --> F2["Flujo UF-* + Evaluacion Heuristica FSM"]
-    F2 --> F3["Tokens / Rutas / Componentes / Estado + Test Spec-First"]
-    F3 --> F4["fspec req:new + Plan /ui-plan -> Aprobacion Humana"]
+    Q -->|"Si (MAJOR / MINOR)"| F1["Carril Completo: Entrevista /ui-grill + Revisar docs/functional/index.md"]
+    F1 --> F2["Enriquecer o crear UF-* + Evaluacion Heuristica FSM"]
+    F2 --> F3["Tokens / Rutas / Componentes / Estado + Detalle de Cambio + Test Spec-First"]
+    F3 --> F4["fspec req:new --with-change-spec + Plan /ui-plan -> Aprobacion Humana"]
     F4 --> EXEC["Implementacion acotada a Fronteras [NEW]/[MODIFY]/[DELETE]"]
-    Q -->|"No (PATCH / Hotfix)"| P1["Carril Fast-Track: fspec req:new --impact PATCH"]
+    Q -->|"No (PATCH / Hotfix)"| P1["Carril Fast-Track: fspec req:new --impact PATCH (con --uf si enriquece UF-*)"]
     P1 --> P2["Diagnostico /diagnose + Test de regresion en rojo"]
     P2 --> P3["Confirmacion breve de archivos"]
     P3 --> EXEC
     EXEC --> CHK["fspec check + Suite Unit/E2E + /code-review"]
-    CHK --> RES["fspec resolve REQ-UI-XXX --bump"]
+    CHK --> FEEDBACK["Checklist Pre-Resolve: Confirmar o enriquecer UF-* y Docs Tecnicos/Diseno"]
+    FEEDBACK --> RES["fspec resolve REQ-UI-XXX --bump"]
 ```
 
 ---
@@ -31,19 +48,19 @@ flowchart TD
 Aplica para nuevas vistas, rutas, componentes complejos, cambios en el sistema de diseño o cambios de contrato frontend-backend:
 
 1. **Entrevista Preventiva (`/ui-grill` o `/grill-me`):** El agente consulta los índices `docs/functional/index.md`, `docs/design/index.md` y `docs/technical/index.md` (y `graphify-out/` si existe) aplicando *Código y Tokens primero, humano después*. Solo pregunta decisiones de diseño o UX aún abiertas (estados `Loading`/`Empty`/`Error`, máquina de estados, guardias RBAC, responsive, foco).
-2. **Flujo UX (`UF-*`) y Matriz FSM:** Crea o actualiza `docs/functional/user-flows/UF-[DOMINIO]-[NUM]-[slug].md` usando `.spec/templates/_template_user_flow.md` y evalúa la Matriz Heurística FSM de `.spec/templates/ui-contracts-guidelines.md`.
+2. **Flujo UX (`UF-*`, regla "Enriquecer antes de crear") y Matriz FSM:** Consulta `docs/functional/index.md`; si ya existe un flujo para la ruta/capacidad, **enriquecelo** manteniendo `## Historial de Revisiones` `<= 3` filas (Rolling Window). Solo crea un `docs/functional/user-flows/UF-[DOMINIO]-[NUM]-[slug].md` nuevo desde `.spec/templates/_template_user_flow.md` cuando el flujo sea nuevo, evaluando la Matriz Heurística FSM de `.spec/templates/ui-contracts-guidelines.md`.
 3. **Diseño e Ingeniería Selectiva:** Actualiza únicamente los documentos impactados:
    - `docs/design/tokens-and-themes.md` (paleta claro/oscuro simétrica, contraste WCAG, mapeo CSS/Tailwind).
    - `docs/technical/component-hierarchy.md` (árbol atómico `CMP-*`, `Props`/Slots y FSM `stateDiagram-v2`).
    - `docs/technical/routing-and-rendering.md` (rutas, guardias RBAC, Error Boundaries, CSR/SSR/SSG).
    - `docs/technical/data-fetching-and-state.md` (estado servidor/URL, mapeo RFC 7807, `Idempotency-Key`, handlers MSW).
    - Sidecars opcionales `.spec/specs/*.json` validados contra `schemas/` si el proyecto utiliza validación estructurada JSON.
-4. **Registro en Backlog y Test *Spec-First*:** Registra el requerimiento vinculando el flujo funcional:
+4. **Registro en Backlog, Detalle de Cambio (Capa 3) y Test *Spec-First*:** Registra el requerimiento vinculando el flujo funcional y generando `docs/backlog/changes/<REQ-ID>.md` con `--with-change-spec` (obligatorio en `MAJOR` y `MINOR`):
    ```bash
-   fspec req:new "Tabla de analitica con exportacion CSV" --domain DASH --impact MINOR --uf docs/functional/user-flows/UF-DASH-001-analytics-datatable.md
+   fspec req:new "Tabla de analitica con exportacion CSV" --domain DASH --impact MINOR --uf docs/functional/user-flows/UF-DASH-001-analytics-datatable.md --with-change-spec
    ```
-   El agente prepara el plan de fronteras exactas (`[NEW]`, `[MODIFY]`, `[DELETE]`) y los tests iniciales (Vitest/Testing Library + `axe-core`, y Playwright E2E si el flujo es crítico). **La ejecución se detiene hasta tu aprobación (`/ui-plan` o `/plan`).**
-5. **Implementación, Verificación, Integración (`Staging`) y Release (`Producción`):** Tras implementar únicamente los archivos declarados y aprobar pruebas unitarias, a11y, E2E y `/code-review`:
+   El agente completa el delta en `docs/backlog/changes/<REQ-ID>.md`, prepara el plan de fronteras exactas (`[NEW]`, `[MODIFY]`, `[DELETE]`) y los tests iniciales (Vitest/Testing Library + `axe-core`, y Playwright E2E si el flujo es crítico). **La ejecución se detiene hasta tu aprobación (`/ui-plan` o `/plan`).**
+5. **Implementación, Verificación, Checklist Pre-Resolve, Integración (`Staging`) y Release (`Producción`):** Tras implementar únicamente los archivos declarados y aprobar pruebas unitarias, a11y, E2E y `/code-review`, atiende el **Checklist Pre-Resolve** que imprime `fspec resolve` confirmando o enriqueciendo tanto los **Documentos Vivos Funcionales (`UF-*`)** como las **Referencias Técnicas y de Diseño** (`tokens-and-themes.md`, `component-hierarchy.md`, `routing-and-rendering.md`, `data-fetching-and-state.md`, `tech-stack.md` y `deployment-strategy.md` cuando aplique, manteniendo `## Historial de Revisiones` <= 3 filas) o declara `Sin impacto tecnico/diseno` (el enlace `- **Detalle de Cambio:**` permanece en `changelog.md`):
    ```bash
    fspec sync
    fspec check
@@ -66,9 +83,9 @@ Aplica cuando corriges estilos usando tokens existentes, bugs de estado local o 
    ```bash
    fspec req:new "Corrige foco visible en selector de rango" --domain DASH --impact PATCH
    ```
-   *(El CLI asigna automáticamente `Referencia Funcional: N/A (PATCH / Fast-Track)`).*
+   *(El CLI asigna automáticamente `Referencia Funcional: N/A (PATCH / Fast-Track)`. Si el fix descubre un estado borde o regla de accesibilidad faltante en un flujo existente, pasa `--uf docs/functional/user-flows/UF-*.md` para conservar la referencia y enriquecer ese `UF-*`; usa `--with-change-spec` opcionalmente si necesitas documentar un diagnóstico complejo).*
 2. El agente aplica `/diagnose` (reproduce, aísla, formula hipótesis), escribe el test de regresión en rojo y solicita confirmación breve indicando los archivos exactos a modificar.
-3. Tras verificar el fix en verde:
+3. Tras verificar el fix en verde, confirma el **Checklist Pre-Resolve** (incluyendo el `UF-*` enriquecido si se pasó `--uf`):
    ```bash
    fspec check
    fspec resolve REQ-UI-DASH-002 --bump

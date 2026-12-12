@@ -330,6 +330,15 @@ def extract_requirement_data(full_req_block: str) -> Dict[str, Any]:
         else:
             tech_refs = [p.strip() for p in raw_tech.split(",") if p.strip()]
 
+    change_spec_match = re.search(r"-\s*\*\*Detalle de Cambio:\*\*\s*(.+)", full_req_block)
+    change_spec = ""
+    if change_spec_match:
+        raw_cs = change_spec_match.group(1).strip()
+        span_cs = re.search(r"`([^`]+)`", raw_cs)
+        cand_cs = span_cs.group(1).strip() if span_cs else raw_cs.strip("` ")
+        if cand_cs and not cand_cs.upper().startswith("N/A"):
+            change_spec = cand_cs
+
     tokens_consumed: List[str] = []
     tokens_match = re.search(r"-\s*\*\*Tokens Consumidos:\*\*\s*(.+)", full_req_block)
     if tokens_match:
@@ -377,6 +386,7 @@ def extract_requirement_data(full_req_block: str) -> Dict[str, Any]:
         "references": {
             "functional": func_ref,
             "technical": tech_refs,
+            "change_spec": change_spec,
         },
         "boundaries": {
             "artifacts": artifacts,

@@ -75,6 +75,7 @@ class TestCLIWorkflow(unittest.TestCase):
             target_version="v1.1.0",
             uf_ref="docs/functional/user-flows/UF-AUTH-001-login.md",
             tokens="color-surface, color-primary",
+            with_change_spec=True,
         )
         self.assertEqual(req2, "REQ-UI-AUTH-001")
         self.assertFalse(run_check(proj))
@@ -117,7 +118,12 @@ flowchart TD
             encoding="utf-8",
         )
         self.assertTrue(run_check(proj))
-        self.assertTrue(run_resolve(proj, "REQ-UI-AUTH-001", auto_bump=True))
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertTrue(run_resolve(proj, "REQ-UI-AUTH-001", auto_bump=True))
+        self.assertIn("Checklist Pre-Resolve", buf.getvalue())
         self.assertEqual(extract_version(proj / "package.json", "json"), "1.1.0")
         reqs_count, ufs_count = run_sync_index(proj)
         self.assertEqual(reqs_count, 0)

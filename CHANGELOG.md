@@ -19,6 +19,8 @@ Las versiones del framework se estructuran bajo `MAJOR.MINOR.PATCH` (mientras el
 ## [Unreleased]
 
 ### Added
+- Modelo de **3 Capas** (`Living Specs` en `docs/functional/`, `docs/design/`, `docs/technical/` + `Backlog` en `docs/backlog/pending.md` + `Detalle de Cambio` inmutable en `docs/backlog/changes/<REQ-ID>.md`): nueva propiedad `references.change_spec` en `schemas/requirement.schema.json`, plantilla `_template_change_spec.md`, flag `--with-change-spec` en `fspec req:new`, validación estricta en `fspec check` para `MAJOR`/`MINOR` activos y enlaces existentes, recordatorio dual funcional/técnico en `fspec resolve`, regla **"Enriquecer antes de crear"** sobre `UF-*` en Full y Fast-Track (`PATCH`), y diagramas Mermaid (`flowchart LR` / `flowchart TD`) en `README.md`, `guides/03-daily-workflow-two-speeds.md`, prompts y skills (`34/34` pruebas en verde).
+- Compuerta `Pre-Resolve` de sincronización técnica y de diseño (`docs/technical/*`, `docs/design/*`) por iteración en prompts (`AGENTS.md`, `04_execute_requirement.md`), skill `frontend-spec/SKILL.md`, guía `guides/03-daily-workflow-two-speeds.md` y recordatorio determinista en `resolve_cmd.py`.
 - Estrategia unificada de ramas y promoción (`PR -> CI (+ Preview)`, `main -> Staging`, `tag vX.Y.Z -> Producción`) en `templates/.spec/docs/technical/deployment-strategy.md`, `templates/.spec/templates/_template_deployment.md` y guías operativas, alineada con `fspec resolve` (integración) vs. `fspec resolve --bump` + tag (release) y con adaptación explícita para PaaS y monorepos.
 - Contrato de variables públicas por ambiente en `schemas/technical/deployment-strategy.schema.json` (propiedades opcionales aditivas `branching_model`, `environments`, `required`, `ci_source`, `environments` en items), tablas de variables (`vars.*`), `.env.example` sin secretos y auditoría `gh variable/secret list`.
 - Nueva skill bajo demanda `frontend-deploy` en `templates/.spec/skills/frontend-deploy/SKILL.md`, instalada en los 4 harnesses (`antigravity`, `claude`, `cursor`, `windsurf`) y referenciada en `agent-prompts/` y `harnesses/`.
@@ -30,6 +32,9 @@ Las versiones del framework se estructuran bajo `MAJOR.MINOR.PATCH` (mientras el
 
 ### Fixed
 - Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para alinear el CI con versiones activas disponibles en runners `ubuntu-latest` (Ubuntu 26.04) y `windows-latest`.
+
+### Planned
+- Compuerta obligatoria `Pre-Resolve` de revisión y actualización de documentación técnica y de diseño (`tokens-and-themes.md`, `component-hierarchy.md`, `routing-and-rendering.md`, `data-fetching-and-state.md`, `tech-stack.md`, `deployment-strategy.md`) por iteración en `04_execute_requirement.md`, `AGENTS.md`, `frontend-spec/SKILL.md`, `guides/03-daily-workflow-two-speeds.md` y recordatorio de `Referencia Técnica` en `resolve_cmd.py`.
 
 ---
 

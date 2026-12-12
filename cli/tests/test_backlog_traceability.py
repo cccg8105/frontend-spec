@@ -188,6 +188,7 @@ class TestBacklogTraceability(unittest.TestCase):
             impact="MINOR",
             target_version="v0.2.0",
             uf_ref="docs/functional/user-flows/UF-AUTH-001-login.md",
+            with_change_spec=True,
         )
         self.assertEqual(req_id, "REQ-UI-AUTH-001")
 

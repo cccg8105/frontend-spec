@@ -1,3 +1,4 @@
+import datetime
 import re
 from pathlib import Path
 from typing import Dict, Optional
@@ -5,6 +6,7 @@ from typing import Dict, Optional
 from frontend_spec.commands.sync_index_cmd import run_sync_index
 from frontend_spec.common import read_config_settings, slugify
 from frontend_spec.detector.ecosystem_detector import build_profile_context
+from frontend_spec.validator.schema_validator import locate_framework_asset
 
 
 def _find_audit_proposal(project_root: Path, audit_id: str) -> Optional[Dict[str, str]]:
@@ -101,6 +103,59 @@ def _insert_req_under_milestone(pending_content: str, req_block: str, target_ver
     return f"{base}\n\n---\n\n## Milestone {ver_header}\n\n{req_block.strip()}\n"
 
 
+def _create_change_spec_file(
+    project_root: Path, req_id: str, title: str, impact: str
+) -> str:
+    """Crea docs/backlog/changes/<REQ-ID>.md desde el blueprint sin sobrescribir si ya existe."""
+    rel_path = f"docs/backlog/changes/{req_id}.md"
+    dest_path = project_root / "docs" / "backlog" / "changes" / f"{req_id}.md"
+    if dest_path.exists():
+        print(f"[INFO] Detalle de cambio existente conservado: {rel_path}")
+        return rel_path
+
+    template_path = project_root / ".spec" / "templates" / "_template_change_spec.md"
+    if not template_path.exists():
+        templates_root = locate_framework_asset("templates")
+        if templates_root:
+            cand = templates_root / ".spec" / "templates" / "_template_change_spec.md"
+            if cand.exists():
+                template_path = cand
+
+    today = datetime.date.today().isoformat()
+    if template_path.exists():
+        raw = template_path.read_text(encoding="utf-8")
+        rendered = (
+            raw.replace("CHG-REQ-UI-[DOMINIO]-[NUM]", f"CHG-{req_id}")
+            .replace("REQ-UI-[DOMINIO]-[NUM]", req_id)
+            .replace("[Título del Cambio]", title)
+            .replace("YYYY-MM-DD", today)
+            .replace('impact_type: "MINOR"', f'impact_type: "{impact.upper()}"')
+        )
+    else:
+        rendered = (
+            f"---\n"
+            f"id: CHG-{req_id}\n"
+            f"requirement: {req_id}\n"
+            f'impact_type: "{impact.upper()}"\n'
+            f'status: "Borrador"\n'
+            f"date: {today}\n"
+            f"---\n\n"
+            f"# CHG-{req_id}: {title}\n\n"
+            f"## 1. Contexto y Objetivo / Diagnostico (/diagnose)\n"
+            f"- **Problema o Necesidad UI:** Pendiente de detallar.\n\n"
+            f"## 2. Impacto en Documentos Vivos (Delta)\n\n"
+            f"| Documento Vivo | Tipo (`UF` / `Design` / `Technical`) | Accion (`Enriquecer` / `Crear` / `Sin impacto`) | Detalle del Delta |\n"
+            f"| :--- | :--- | :--- | :--- |\n\n"
+            f"## 3. Diseno Tactico y Plan Paso a Paso\n\n"
+            f"## 4. Plan de Pruebas y Riesgos\n"
+        )
+
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    dest_path.write_text(rendered, encoding="utf-8")
+    print(f"[OK] Detalle de cambio creado: {rel_path}")
+    return rel_path
+
+
 def run_new_req(
     project_root: Path,
     title: Optional[str] = None,
@@ -112,6 +167,7 @@ def run_new_req(
     tokens: Optional[str] = None,
     fast_track: bool = False,
     from_audit: Optional[str] = None,
+    with_change_spec: bool = False,
 ) -> Optional[str]:
     """Registra un requerimiento REQ-UI-* en docs/backlog/pending.md y sincroniza indices."""
     project_root = Path(project_root).resolve()
@@ -179,16 +235,21 @@ def run_new_req(
     token_spans = ", ".join(
         f"`{t.strip('` ')}`" for t in token_line.split(",") if t.strip("` ")
     )
+    clean_uf_ref = uf_ref.strip() if uf_ref else ""
+    change_spec_line = ""
+    if with_change_spec:
+        change_spec_rel = _create_change_spec_file(project_root, req_id, title, impact.upper())
+        change_spec_line = f"\n- **Detalle de Cambio:** `{change_spec_rel}`"
 
     if is_fast_track:
-        resolved_uf = uf_ref or "N/A (PATCH / Fast-Track)"
+        resolved_uf = clean_uf_ref or "N/A (PATCH / Fast-Track)"
         req_block = f"""
 ### [{req_id}] {title}
 - **Prioridad:** {priority}
 - **Tipo:** Hotfix / Fix (PATCH - Fast-Track)
 - **Versión Objetivo:** `{target_version}`
 - **Referencia Funcional:** `{resolved_uf}`
-- **Referencia Técnica:** `docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`
+- **Referencia Técnica:** `docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`{change_spec_line}
 - **Tokens Consumidos:** {token_spans}
 
 #### Fronteras y Artefactos:
@@ -203,14 +264,14 @@ def run_new_req(
 - [ ] Aplicar correccion minima verificando tests unitarios + `axe-core` al 100%.
 """
     else:
-        resolved_uf = uf_ref or f"docs/functional/user-flows/UF-{domain_upper}-{next_num:03d}-{slug}.md"
+        resolved_uf = clean_uf_ref or f"docs/functional/user-flows/UF-{domain_upper}-{next_num:03d}-{slug}.md"
         req_block = f"""
 ### [{req_id}] {title}
 - **Prioridad:** {priority}
 - **Tipo:** Feature ({impact.upper()})
 - **Versión Objetivo:** `{target_version}`
 - **Referencia Funcional:** `{resolved_uf}`
-- **Referencia Técnica:** `docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`
+- **Referencia Técnica:** `docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`{change_spec_line}
 - **Tokens Consumidos:** {token_spans}
 
 #### Fronteras y Artefactos:
@@ -235,4 +296,6 @@ def run_new_req(
     print(f"[OK] Requerimiento creado: {req_id} en docs/backlog/pending.md")
     if not is_fast_track:
         print(f"[INFO] Crea/actualiza '{resolved_uf}' antes de ejecutar 'frontend-spec check'.")
+    elif clean_uf_ref:
+        print(f"[INFO] Enriquece '{resolved_uf}' si el fix revela estados borde o accesibilidad faltante.")
     return req_id

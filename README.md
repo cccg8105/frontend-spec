@@ -8,7 +8,33 @@
 2. **Diseño Intencional Anti-AI Slop:** Tipografía con carácter, paleta acotada, asimetría espacial y respeto a `prefers-reduced-motion`.
 3. **Tokens Ejecutables Claro/Oscuro + W3C DTCG:** Paleta simétrica, exportación estandarizada `*.tokens.json` (`fspec sync --export-tokens`) y bloqueo opcional de hexadecimales quemados (`fspec check --strict-tokens`).
 4. **Contratos Draft-07, Seguridad y Puente Backend:** Validación sin dependencias (`schemas/`) para flujos UX, RFC 7807, `Idempotency-Key`, MSW, Web Vitals, XSS/CSP y diagnóstico de vulnerabilidades de Dependabot con GitHub CLI (`gh` / `fspec check --security`).
-5. **Gatekeeper de Dos Velocidades:** Rigor completo para cambios `MAJOR`/`MINOR` y carril ligero *Fast-Track* para `PATCH`.
+5. **Gatekeeper de Dos Velocidades y Modelo de 3 Capas:** Rigor completo para cambios `MAJOR`/`MINOR` (con Detalle de Cambio obligatorio `--with-change-spec`) y carril ligero *Fast-Track* para `PATCH` (capaz de enriquecer flujos `UF-*` existentes vía `--uf`).
+
+---
+
+## Arquitectura Documental de 3 Capas y Dos Velocidades
+
+```mermaid
+flowchart LR
+    L1["Capa 1: Documentos Vivos (docs/functional, design, technical)"] -->|"Referencia Funcional y Tecnica"| L2["Capa 2: Backlog y Fronteras (docs/backlog/pending.md y changelog.md)"]
+    L2 -->|"--with-change-spec"| L3["Capa 3: Detalle de Cambio (docs/backlog/changes/REQ-UI-*.md)"]
+    L3 -->|"Checklist Pre-Resolve y Delta"| L1
+```
+
+```mermaid
+flowchart TD
+    S["Solicitud de Cambio UI"] --> Q{"Impacto MAJOR / MINOR?"}
+    Q -->|"Si (Carril Completo)"| F1["Consultar docs/functional/index.md -> Enriquecer o crear UF-*"]
+    F1 --> F2["fspec req:new --with-change-spec -> Plan /ui-plan"]
+    F2 --> EXEC["Implementar en Fronteras + Tests Unit/a11y/E2E"]
+    Q -->|"No (PATCH Fast-Track)"| P1["fspec req:new --impact PATCH (con --uf si enriquece UF-*)"]
+    P1 --> P2["/diagnose + Regresion en rojo -> Confirmacion breve"]
+    P2 --> EXEC
+    EXEC --> CHK["fspec check + Checklist Pre-Resolve (UF-* y Docs Tecnicos)"]
+    CHK --> RES["fspec resolve REQ-UI-* --bump"]
+```
+
+Regla operativa clave: **Enriquecer antes de crear** (`docs/functional/index.md` -> actualizar `UF-*` existente cuando aplique manteniendo `## Historial de Revisiones` `<= 3` filas; en `PATCH`, usar `--uf` si el fix revela estados borde o reglas de accesibilidad faltantes).
 
 ---
 
