@@ -1,4 +1,5 @@
 import datetime
+import json
 import re
 import shutil
 import stat
@@ -238,6 +239,56 @@ ANTIGRAVITY_MANAGED_SKILLS: Tuple[str, ...] = (
 )
 
 
+ANTIGRAVITY_HOOK_KEY = "frontend-spec-backlog-guard"
+
+
+def update_antigravity_hooks_json(
+    dest_path: Path, src_path: Path, dry_run: bool = False
+) -> str:
+    """Fusiona la entrada gestionada de PreToolUse en .agents/hooks.json preservando hooks del usuario."""
+    src_data = json.loads(src_path.read_text(encoding="utf-8"))
+    if not isinstance(src_data, dict) or ANTIGRAVITY_HOOK_KEY not in src_data:
+        return "INVALID_TEMPLATE"
+
+    managed_entry = dict(src_data[ANTIGRAVITY_HOOK_KEY])
+
+    if not dest_path.exists():
+        if not dry_run:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_path.write_text(
+                json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        return "CREATED"
+
+    try:
+        existing = json.loads(dest_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return "INVALID_JSON"
+
+    if not isinstance(existing, dict):
+        return "INVALID_JSON"
+
+    prev_entry = existing.get(ANTIGRAVITY_HOOK_KEY)
+    if isinstance(prev_entry, dict) and isinstance(prev_entry.get("enabled"), bool):
+        managed_entry["enabled"] = prev_entry["enabled"]
+
+    had_key = ANTIGRAVITY_HOOK_KEY in existing
+    has_foreign_keys = any(k != ANTIGRAVITY_HOOK_KEY for k in existing)
+    merged = dict(existing)
+    merged[ANTIGRAVITY_HOOK_KEY] = managed_entry
+
+    if not dry_run:
+        dest_path.write_text(
+            json.dumps(merged, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    if had_key:
+        return "UPDATED_KEY"
+    return "MERGED_PRESERVING_USER_HOOKS" if has_foreign_keys else "UPDATED_KEY"
+
+
 def migrate_legacy_antigravity_paths(
     target_dir: Path,
     managed_skills: Tuple[str, ...],
@@ -467,6 +518,32 @@ def install_or_update_harness(
         logs.append(f"Skills {h_name}: {', '.join(skills)}")
 
     if h_name == "antigravity":
+        hook_script_src = templates_root / ".agents" / "hooks" / "spec_backlog_guard.py"
+        hook_script_dest = target_dir / ".agents" / "hooks" / "spec_backlog_guard.py"
+        if hook_script_src.is_file():
+            if not dry_run:
+                hook_script_dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(hook_script_src, hook_script_dest)
+            logs.append(
+                f"Hook script antigravity: {hook_script_dest.relative_to(target_dir).as_posix()}"
+            )
+
+        hooks_cfg_src = harnesses_root / "antigravity" / "hooks.json"
+        hooks_cfg_dest = target_dir / ".agents" / "hooks.json"
+        if hooks_cfg_src.is_file():
+            h_status = update_antigravity_hooks_json(
+                hooks_cfg_dest, hooks_cfg_src, dry_run=dry_run
+            )
+            if h_status == "INVALID_JSON":
+                logs.append(
+                    f"[WARN] {hooks_cfg_dest.relative_to(target_dir).as_posix()} contiene JSON "
+                    "invalido; se omite la fusion automatica para no sobrescribir hooks del usuario."
+                )
+            elif h_status != "INVALID_TEMPLATE":
+                logs.append(
+                    f"Hook config antigravity ({hooks_cfg_dest.relative_to(target_dir).as_posix()}): {h_status}"
+                )
+
         for msg in migrate_legacy_antigravity_paths(
             target_dir, ANTIGRAVITY_MANAGED_SKILLS, dry_run=dry_run
         ):
@@ -665,6 +742,8 @@ def run_update(
         for line in install_or_update_harness(target_dir, templates_root, harnesses_root, h, dry_run=dry_run):
             if dry_run and line.startswith("[DRY-RUN] "):
                 print(f"[OK] {line}")
+            elif line.startswith("[WARN]"):
+                print(line)
             else:
                 print(f"[OK] {mode_label}{line}")
 

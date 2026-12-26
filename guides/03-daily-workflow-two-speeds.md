@@ -135,7 +135,28 @@ fspec check --security
 
 ---
 
-## 4. Equivalencia de Comandos por Harness
+## 4. Defensa en Profundidad (3 Capas de Guardrails)
+
+Para evitar cambios sin trazabilidad en código fuente, `frontend-spec` aplica tres capas complementarias:
+
+1. **Capa 1 — Hook `PreToolUse` (`.agents/hooks.json` + `.agents/hooks/spec_backlog_guard.py`):** Bloquea en tiempo de edición de agentes (Antigravity) cualquier modificación a código fuente frontend si no existe un `REQ-UI-*` activo en `docs/backlog/pending.md`, si el archivo no figura en `Fronteras y Artefactos` o si la `Versión Objetivo` no es SemVer válida (ej. `v0.2.0`).
+2. **Capa 2 — Hook `pre-commit` (`fspec check --staged`):** Valida el staging de Git antes de confirmar un commit local.
+3. **Capa 3 — CI (`--ci github`):** Ejecuta `fspec check` en Pull Requests y pushes mediante `.github/workflows/frontend-spec-check.yml`.
+
+Configuración de la Capa 1 en `.spec/config.yaml`:
+
+```yaml
+hooks:
+  pre_tool_use_mode: deny # deny | ask | off
+```
+
+- `deny` *(por defecto)*: bloquea la edición con mensaje accionable.
+- `ask`: solicita confirmación humana antes de editar.
+- `off`: desactiva la evaluación sin borrar el hook. También puede deshabilitarse por harness con `"enabled": false` dentro de `"frontend-spec-backlog-guard"` en `.agents/hooks.json` (preservado por `fspec update`).
+
+---
+
+## 5. Equivalencia de Comandos por Harness
 
 `frontend-spec` adapta los disparadores conversacionales a la interfaz nativa de cada herramienta:
 

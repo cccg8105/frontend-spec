@@ -70,7 +70,7 @@ También dispone de los lanzadores locales [`fspec`](../fspec) y [`fspec.ps1`](.
 | `fspec bootstrap [ruta]` | `--dir`, `--mode {auto,full,progressive}`, `--reset` | Escanea un proyecto existente (Brownfield), detecta Storybook e inventaria `*.stories.*`, actualiza `tech-stack.md` / `.spec/config.yaml` y genera `.spec/bootstrap-report.md` preservando casillas `- [x]`. |
 | `fspec req:new [titulo]` | `--dir`, `--domain`, `--priority {P1,P2,P3}`, `--impact {MAJOR,MINOR,PATCH}`, `--version`, `--uf`, `--tokens`, `--fast-track`, `--from-audit` | Crea bloques `REQ-UI-*` en `docs/backlog/pending.md` (o promueve hallazgos `AUDIT-UI-*`), sugiere FSM según dominio y sincroniza índices. |
 | `fspec sync [ruta]` | `--dir`, `--export-tokens` | Reconstruye de forma idempotente las tablas y resúmenes en `docs/backlog/index.md`, `docs/functional/index.md` y `docs/design/index.md`; con `--export-tokens` genera `.spec/specs/design.tokens.json` en formato W3C DTCG. |
-| `fspec check [ruta]` | `--dir`, `--staged`, `--strict-tokens`, `--security` | Valida enlaces relativos, `artifact_type`, sintaxis Mermaid, tokens, sidecars `*.tokens.json` (W3C DTCG), Rolling Window (`<= 3` filas en `## Historial de Revisiones`), esquemas `.spec/specs/*.json` contra Draft-07, consistencia de `Referencia Funcional` no vacía en no-`PATCH`, commits staged (`--staged`), hexadecimales quemados (`--strict-tokens`) y alertas abiertas de Dependabot en GitHub vía `gh` CLI (`--security`, bloqueante ante `critical`/`high`). |
+| `fspec check [ruta]` | `--dir`, `--staged`, `--strict-tokens`, `--security`, `--strict-backlog`, `--guard-path`, `--hook-mode {deny,ask,off}` | Valida enlaces relativos, `artifact_type`, sintaxis Mermaid, tokens, sidecars `*.tokens.json` (W3C DTCG), Rolling Window (`<= 3` filas en `## Historial de Revisiones`), esquemas `.spec/specs/*.json` contra Draft-07, consistencia de `Referencia Funcional` no vacía en no-`PATCH`, commits staged (`--staged`), hexadecimales quemados (`--strict-tokens`), cobertura `UF-*` (`--strict-backlog`), alertas abiertas de Dependabot en GitHub vía `gh` CLI (`--security`, bloqueante ante `critical`/`high`), y evaluación `PreToolUse` por ruta (`--guard-path` / `--hook-mode`) emitiendo JSON estricto camelCase (`decision`, `reason`). |
 | `fspec resolve <REQ-ID>` | `--dir`, `--bump`, `--force-version` | Archiva un requerimiento en `docs/backlog/changelog.md` manteniendo Rolling Window y actualiza opcionalmente la versión en el manifiesto (`package.json` y `.spec/config.yaml`) bloqueando downgrades salvo `--force-version`. |
 
 ---
@@ -129,15 +129,18 @@ mi-app-frontend/
 ├── .git/hooks/pre-commit                     # Guardrail Git portable (fspec check --staged)
 ├── .github/workflows/
 │   └── frontend-spec-check.yml               # Guardrail CI opt-in (--ci github, gestionado con marcador)
-└── [Adaptadores del harness]                 # .agents/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill frontend-deploy)
+└── [Adaptadores del harness]                 # .agents/ (incl. hooks.json y hooks/spec_backlog_guard.py), CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill frontend-deploy)
 ```
 
 ---
 
-## 4. Coexistencia en Monorepos y Guardrail `pre-commit`
+## 4. Coexistencia en Monorepos y Defensa en Profundidad (3 Capas)
 
-* **Bloques Delimitados:** Todos los archivos compartibles utilizan marcadores `<!-- FRONTEND-SPEC:START -->`..`<!-- FRONTEND-SPEC:END -->` (`CLAUDE.md`, `.windsurfrules`) y `# FRONTEND-SPEC:START`..`# FRONTEND-SPEC:END` (`.git/hooks/pre-commit`). Esto permite ejecutar `fspec init` y `fspec update` en el mismo monorepo donde ya existe `backend-spec` u otras instrucciones del equipo sin sobrescribirlas.
-* **Bloqueo Anti-Fantasmas (`fspec check --staged`):** Al hacer `git commit`, el hook verifica los archivos en staging bajo carpetas frontend (`src/`, `app/`, `pages/`, `components/`, etc.). Si detecta cambios en código sin un `REQ-UI-*` activo en `docs/backlog/pending.md` cuyas fronteras `[NEW]`/`[MODIFY]`/`[DELETE]` cubran esos archivos (o sin actualización simultánea de cierre), detiene el commit con código `1`. Para emergencias críticas de producción existe el escape `git commit --no-verify`.
+* **Bloques Delimitados:** Todos los archivos compartibles utilizan marcadores `<!-- FRONTEND-SPEC:START -->`..`<!-- FRONTEND-SPEC:END -->` (`CLAUDE.md`, `.windsurfrules`) y `# FRONTEND-SPEC:START`..`# FRONTEND-SPEC:END` (`.git/hooks/pre-commit`). En `.agents/hooks.json`, `fspec init` y `fspec update` fusionan únicamente la clave `"frontend-spec-backlog-guard"`, preservando hooks ajenos y cualquier `"enabled": false` definido por el usuario (si el JSON existente es inválido, emiten `[WARN]` y omiten la escritura).
+* **Defensa en Profundidad de 3 Capas (`PreToolUse` -> `pre-commit` -> CI):**
+  1. **Capa 1 (`PreToolUse`):** `.agents/hooks.json` invoca `.agents/hooks/spec_backlog_guard.py` (100% `stdlib`, fail-open) delegando en `fspec check --guard-path <archivo>`. Exige `REQ-UI-*` activo en `docs/backlog/pending.md`, coincidencia en `Fronteras y Artefactos` y `Versión Objetivo` SemVer válida (`^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`). Configurable con `hooks.pre_tool_use_mode: deny|ask|off` en `.spec/config.yaml` o `--hook-mode`.
+  2. **Capa 2 (`pre-commit` / `fspec check --staged`):** Al hacer `git commit`, bloquea cambios en código fuente frontend (`src/`, `app/`, `pages/`, `components/`, etc.) sin un `REQ-UI-*` activo cuyas fronteras cubran esos archivos (escape de emergencia: `git commit --no-verify`).
+  3. **Capa 3 (CI / `--ci github`):** Valida el repositorio completo en Pull Requests mediante `.github/workflows/frontend-spec-check.yml`.
 
 ---
 

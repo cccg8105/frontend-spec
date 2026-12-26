@@ -3,7 +3,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from frontend_spec.validator.schema_validator import (
     count_rolling_history_rows,
@@ -70,6 +70,154 @@ VALID_MERMAID_TYPES = (
     "pie",
     "journey",
 )
+
+VALID_HOOK_MODES = ("deny", "ask", "off")
+_SEMVER_TARGET_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
+_PENDING_REQ_BLOCK_RE = re.compile(
+    r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+    re.DOTALL,
+)
+
+
+def _read_pre_tool_use_mode(
+    project_root: Path, override_mode: Optional[str] = None
+) -> str:
+    """Lee hooks.pre_tool_use_mode desde .spec/config.yaml (por defecto 'deny')."""
+    if override_mode is not None:
+        norm = override_mode.strip().lower()
+        if norm in VALID_HOOK_MODES:
+            return norm
+
+    cfg_path = project_root / ".spec" / "config.yaml"
+    if not cfg_path.is_file():
+        return "deny"
+
+    try:
+        raw = cfg_path.read_text(encoding="utf-8")
+    except OSError:
+        return "deny"
+
+    block_match = re.search(
+        r"(?m)^hooks:\s*\r?\n((?:[ \t]+[^\r\n]*\r?\n?)*)",
+        raw,
+    )
+    if not block_match:
+        return "deny"
+
+    mode_match = re.search(
+        r"(?m)^[ \t]+pre_tool_use_mode:\s*[\"']?([^\"'\r\n#]+)",
+        block_match.group(1),
+    )
+    if not mode_match:
+        return "deny"
+
+    value = mode_match.group(1).strip().strip("\"'").lower()
+    return value if value in VALID_HOOK_MODES else "deny"
+
+
+def _extract_active_requirements(pending_file: Path) -> List[Dict[str, Any]]:
+    """Extrae requerimientos REQ-UI-* activos de pending.md ignorando bloques cercados."""
+    if not pending_file.is_file():
+        return []
+    content = pending_file.read_text(encoding="utf-8")
+    stripped_content = re.sub(r"```.*?```", "", content, flags=re.DOTALL)
+    raw_blocks = _PENDING_REQ_BLOCK_RE.findall(stripped_content)
+    return [extract_requirement_data(block) for block in raw_blocks]
+
+
+def _normalize_guard_target(project_root: Path, raw_path: str) -> Optional[str]:
+    """Normaliza la ruta destino relativa a project_root en formato POSIX, o None si queda fuera."""
+    cleaned = (raw_path or "").strip()
+    if not cleaned:
+        return None
+
+    root_resolved = Path(project_root).resolve()
+    candidate = Path(cleaned)
+    try:
+        if candidate.is_absolute():
+            rel = candidate.resolve().relative_to(root_resolved)
+            return rel.as_posix()
+        norm_rel = cleaned.replace("\\", "/")
+        while norm_rel.startswith("./"):
+            norm_rel = norm_rel[2:]
+        resolved = (root_resolved / norm_rel).resolve()
+        rel = resolved.relative_to(root_resolved)
+        return rel.as_posix()
+    except (ValueError, OSError):
+        return None
+
+
+def evaluate_guard_path(
+    project_root: Path,
+    raw_path: str,
+    hook_mode: Optional[str] = None,
+) -> Dict[str, str]:
+    """Evalua una ruta para hooks PreToolUse retornando JSON estricto camelCase."""
+    root = Path(project_root).resolve()
+    mode = _read_pre_tool_use_mode(root, override_mode=hook_mode)
+    if mode == "off":
+        return {"decision": "allow"}
+
+    rel_posix = _normalize_guard_target(root, raw_path)
+    if not rel_posix or not _is_source_code_path(rel_posix):
+        return {"decision": "allow"}
+
+    pending_file = root / "docs" / "backlog" / "pending.md"
+    active_reqs = _extract_active_requirements(pending_file)
+    if not active_reqs:
+        return {
+            "decision": mode,
+            "reason": (
+                f"Edicion bloqueada en '{rel_posix}': no existe ningun requerimiento REQ-UI-* "
+                "activo en docs/backlog/pending.md. Registra primero un requerimiento: "
+                "Fast-Track con `fspec req:new \"<descripcion>\" --domain <DOM> --impact PATCH "
+                "--version vX.Y.Z` o flujo completo con `fspec req:new \"<descripcion>\" "
+                "--domain <DOM> --impact MINOR --version vX.Y.Z "
+                "--uf docs/functional/user-flows/UF-<DOM>-001-<slug>.md --with-change-spec`."
+            ),
+        }
+
+    matching_reqs: List[Dict[str, Any]] = []
+    active_ids: List[str] = []
+    for req in active_reqs:
+        req_id = str(req.get("id") or "REQ-UNKNOWN")
+        active_ids.append(req_id)
+        art_paths = {
+            re.sub(r"^(?:\./)+", "", art["path"].replace("\\", "/"))
+            for art in req.get("boundaries", {}).get("artifacts", [])
+            if isinstance(art, dict) and art.get("path")
+        }
+        if rel_posix in art_paths:
+            matching_reqs.append(req)
+
+    if not matching_reqs:
+        ids_label = ", ".join(active_ids)
+        return {
+            "decision": mode,
+            "reason": (
+                f"Edicion bloqueada en '{rel_posix}': ningun REQ-UI-* activo declara este archivo "
+                f"en 'Fronteras y Artefactos' (activos: {ids_label}). "
+                f"Agrega '{rel_posix}' a 'Fronteras y Artefactos' del REQ-UI-* correspondiente "
+                "o crea uno nuevo con `fspec req:new \"<descripcion>\" --domain <DOM> "
+                "--impact PATCH --version vX.Y.Z`."
+            ),
+        }
+
+    for req in matching_reqs:
+        target_ver = str(req.get("target_version") or "").strip()
+        if target_ver and _SEMVER_TARGET_RE.match(target_ver):
+            return {"decision": "allow"}
+
+    match_ids = ", ".join(str(r.get("id") or "REQ-UNKNOWN") for r in matching_reqs)
+    return {
+        "decision": mode,
+        "reason": (
+            f"Edicion bloqueada en '{rel_posix}': los requerimientos coincidentes ({match_ids}) "
+            "no tienen una 'Version Objetivo' SemVer valida en docs/backlog/pending.md. "
+            "Asigna una version SemVer valida (ej. `v0.2.0` o `1.2.3-rc.1`) en "
+            "'- **Versión Objetivo:** `vX.Y.Z`' antes de modificar codigo fuente."
+        ),
+    }
 
 
 def _check_markdown_links(md_file: Path, errors: List[str]) -> None:
@@ -176,7 +324,7 @@ def _collect_declared_functional_refs(docs_dir: Path) -> Tuple[Set[str], Set[str
             func_ref = (req_data["references"]["functional"] or "").strip()
             if not func_ref or func_ref.upper().startswith("N/A"):
                 continue
-            norm_path = func_ref.replace("\\", "/").lstrip("./")
+            norm_path = re.sub(r"^(?:\./)+", "", func_ref.replace("\\", "/"))
             declared_paths.add(norm_path)
             m_id = re.search(r"\b(UF-[A-Z0-9]+-\d+)\b", func_ref, re.IGNORECASE)
             if m_id:
@@ -360,18 +508,11 @@ def _validate_backlog(
         errors.append("Falta el archivo obligatorio docs/backlog/pending.md")
         return declared_artifacts, has_active_reqs
 
-    content = pending_file.read_text(encoding="utf-8")
-    stripped_content = re.sub(r"```.*?```", "", content, flags=re.DOTALL)
-    raw_blocks = re.findall(
-        r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
-        stripped_content,
-        re.DOTALL,
-    )
-    print(f"[INFO] Requerimientos activos analizados en backlog: {len(raw_blocks)}")
-    has_active_reqs = len(raw_blocks) > 0
+    active_reqs = _extract_active_requirements(pending_file)
+    print(f"[INFO] Requerimientos activos analizados en backlog: {len(active_reqs)}")
+    has_active_reqs = len(active_reqs) > 0
 
-    for block in raw_blocks:
-        req_data = extract_requirement_data(block)
+    for req_data in active_reqs:
         req_id = req_data["id"] or "REQ-UNKNOWN"
 
         if req_schema:

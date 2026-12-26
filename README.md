@@ -8,7 +8,7 @@
 2. **Diseño Intencional Anti-AI Slop:** Tipografía con carácter, paleta acotada, asimetría espacial y respeto a `prefers-reduced-motion`.
 3. **Tokens Ejecutables Claro/Oscuro + W3C DTCG:** Paleta simétrica, exportación estandarizada `*.tokens.json` (`fspec sync --export-tokens`) y bloqueo opcional de hexadecimales quemados (`fspec check --strict-tokens`).
 4. **Contratos Draft-07, Seguridad y Puente Backend:** Validación sin dependencias (`schemas/`) para flujos UX, RFC 7807, `Idempotency-Key`, MSW, Web Vitals, XSS/CSP y diagnóstico de vulnerabilidades de Dependabot con GitHub CLI (`gh` / `fspec check --security`).
-5. **Gatekeeper de Dos Velocidades y Modelo de 3 Capas:** Rigor completo para cambios `MAJOR`/`MINOR` (con Detalle de Cambio obligatorio `--with-change-spec`) y carril ligero *Fast-Track* para `PATCH` (capaz de enriquecer flujos `UF-*` existentes vía `--uf`).
+5. **Gatekeeper de Dos Velocidades, Defensa en Profundidad (3 Capas) y Modelo de 3 Capas:** Rigor completo para cambios `MAJOR`/`MINOR` (con Detalle de Cambio obligatorio `--with-change-spec`), carril ligero *Fast-Track* para `PATCH` (capaz de enriquecer flujos `UF-*` existentes vía `--uf`) y protección en tres capas (`PreToolUse` -> `pre-commit` -> CI) configurable con `hooks.pre_tool_use_mode: deny|ask|off` en `.spec/config.yaml`.
 
 ---
 
