@@ -250,7 +250,7 @@ def run_init(
             for msg in install_or_update_harness(
                 target_dir, templates_root, harnesses_root, h_name, dry_run=False
             ):
-                print(f"[OK] {msg}")
+                print(msg if msg.startswith("[WARN]") else f"[OK] {msg}")
 
     # 6. Pre-commit hook
     hook_src = templates_root / ".githooks" / "pre-commit"

@@ -48,3 +48,7 @@ paths:
   technical_docs: "docs/technical"
   backlog: "docs/backlog"
   templates: ".spec/templates"
+
+# Configuracion opcional de guardrails PreToolUse para agentes de IA
+hooks:
+  pre_tool_use_mode: deny # deny | ask | off
