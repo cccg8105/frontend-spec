@@ -41,6 +41,7 @@ NON_SOURCE_PREFIXES = (
     "test/",
     "e2e/",
     "playwright/",
+    ".agents/",
     ".gemini/",
     ".cursor/",
     ".claude/",

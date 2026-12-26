@@ -21,6 +21,8 @@ from frontend_spec.validator.schema_validator import locate_framework_asset
 
 HARNESS_DETECTION_PATHS: Dict[str, List[Path]] = {
     "antigravity": [
+        Path(".agents/rules/frontend-spec.md"),
+        Path(".agents/skills/frontend-spec"),
         Path(".gemini/rules/frontend-spec.md"),
         Path(".gemini/skills/frontend-spec"),
     ],
@@ -226,6 +228,95 @@ def update_github_ci_workflow(
     return "SKIPPED_CUSTOM"
 
 
+ANTIGRAVITY_MANAGED_SKILLS: Tuple[str, ...] = (
+    "frontend-spec",
+    "frontend-bootstrap",
+    "frontend-deploy",
+    "frontend-design",
+    "theme-factory",
+    "webapp-testing",
+)
+
+
+def migrate_legacy_antigravity_paths(
+    target_dir: Path,
+    managed_skills: Tuple[str, ...],
+    dry_run: bool = False,
+) -> List[str]:
+    """Migra artefactos gestionados de Antigravity desde .gemini/ hacia .agents/ sin borrar archivos del usuario."""
+    logs: List[str] = []
+    prefix = "[DRY-RUN] " if dry_run else ""
+
+    legacy_root = target_dir / ".gemini"
+    legacy_rules_dir = legacy_root / "rules"
+    legacy_skills_dir = legacy_root / "skills"
+    legacy_rule = legacy_rules_dir / "frontend-spec.md"
+    new_rule = target_dir / ".agents" / "rules" / "frontend-spec.md"
+
+    if legacy_rule.is_file() and not new_rule.exists():
+        if not dry_run:
+            new_rule.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(legacy_rule, new_rule)
+        logs.append(
+            f"{prefix}Migracion Antigravity: .gemini/rules/frontend-spec.md -> .agents/rules/frontend-spec.md"
+        )
+
+    if legacy_rule.is_file():
+        if not dry_run:
+            legacy_rule.unlink()
+        logs.append(
+            f"{prefix}Limpieza Antigravity legacy: eliminado .gemini/rules/frontend-spec.md"
+        )
+
+    for sk in managed_skills:
+        legacy_sk_dir = legacy_skills_dir / sk
+        if legacy_sk_dir.is_dir():
+            if not dry_run:
+                shutil.rmtree(legacy_sk_dir)
+            logs.append(
+                f"{prefix}Limpieza Antigravity legacy: eliminado .gemini/skills/{sk}"
+            )
+
+    removed_dirs: Set[Path] = set()
+    for candidate in (legacy_rules_dir, legacy_skills_dir):
+        if candidate.is_dir():
+            remaining = [
+                p
+                for p in candidate.iterdir()
+                if not (
+                    dry_run
+                    and (
+                        (p == legacy_rule and legacy_rule.is_file())
+                        or (
+                            candidate == legacy_skills_dir
+                            and p.name in managed_skills
+                            and p.is_dir()
+                        )
+                    )
+                )
+            ]
+            if not remaining:
+                if not dry_run:
+                    candidate.rmdir()
+                removed_dirs.add(candidate)
+                logs.append(
+                    f"{prefix}Limpieza Antigravity legacy: directorio vacio eliminado {candidate.relative_to(target_dir).as_posix()}"
+                )
+
+    if legacy_root.is_dir():
+        remaining_root = [
+            p for p in legacy_root.iterdir() if not (dry_run and p in removed_dirs)
+        ]
+        if not remaining_root:
+            if not dry_run:
+                legacy_root.rmdir()
+            logs.append(
+                f"{prefix}Limpieza Antigravity legacy: directorio vacio eliminado .gemini"
+            )
+
+    return logs
+
+
 def install_harness_skills(
     target_dir: Path,
     templates_root: Path,
@@ -253,20 +344,13 @@ def install_harness_skills(
     }
 
     dest_map = {
-        "antigravity": target_dir / ".gemini" / "skills",
+        "antigravity": target_dir / ".agents" / "skills",
         "cursor": target_dir / ".cursor" / "skills",
         "claude": target_dir / ".claude" / "skills",
         "windsurf": target_dir / ".windsurf" / "skills",
     }
     skills_by_harness = {
-        "antigravity": (
-            "frontend-spec",
-            "frontend-bootstrap",
-            "frontend-deploy",
-            "frontend-design",
-            "theme-factory",
-            "webapp-testing",
-        ),
+        "antigravity": ANTIGRAVITY_MANAGED_SKILLS,
         "claude": (
             "frontend-spec",
             "frontend-bootstrap",
@@ -328,7 +412,7 @@ def install_or_update_harness(
     rule_specs: Dict[str, Tuple[Path, Path]] = {
         "antigravity": (
             harnesses_root / "antigravity" / "rules" / "frontend-spec.md",
-            target_dir / ".gemini" / "rules" / "frontend-spec.md",
+            target_dir / ".agents" / "rules" / "frontend-spec.md",
         ),
         "cursor": (
             harnesses_root / "cursor" / "rules" / "frontend-spec.mdc",
@@ -343,6 +427,18 @@ def install_or_update_harness(
             target_dir / ".windsurfrules",
         ),
     }
+
+    if h_name == "antigravity":
+        legacy_rule = target_dir / ".gemini" / "rules" / "frontend-spec.md"
+        dest_rule = rule_specs["antigravity"][1]
+        if legacy_rule.is_file() and not dest_rule.exists():
+            if not dry_run:
+                dest_rule.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(legacy_rule, dest_rule)
+            prefix = "[DRY-RUN] " if dry_run else ""
+            logs.append(
+                f"{prefix}Migracion Antigravity: .gemini/rules/frontend-spec.md -> .agents/rules/frontend-spec.md"
+            )
 
     if h_name in rule_specs:
         src_rule, dest_rule = rule_specs[h_name]
@@ -369,6 +465,14 @@ def install_or_update_harness(
     skills = install_harness_skills(target_dir, templates_root, h_name, dry_run=dry_run)
     if skills:
         logs.append(f"Skills {h_name}: {', '.join(skills)}")
+
+    if h_name == "antigravity":
+        for msg in migrate_legacy_antigravity_paths(
+            target_dir, ANTIGRAVITY_MANAGED_SKILLS, dry_run=dry_run
+        ):
+            if msg not in logs:
+                logs.append(msg)
+
     return logs
 
 
@@ -559,7 +663,10 @@ def run_update(
     # 3. Harnesses
     for h in target_harnesses:
         for line in install_or_update_harness(target_dir, templates_root, harnesses_root, h, dry_run=dry_run):
-            print(f"[OK] {mode_label}{line}")
+            if dry_run and line.startswith("[DRY-RUN] "):
+                print(f"[OK] {line}")
+            else:
+                print(f"[OK] {mode_label}{line}")
 
     # 4. .graphifyignore
     gi_src = templates_root / ".graphifyignore"

@@ -30,6 +30,7 @@ SKIP_DIRS = {
     "playwright-report",
     "test-results",
     "graphify-out",
+    ".agents",
     ".gemini",
     ".cursor",
     ".claude",

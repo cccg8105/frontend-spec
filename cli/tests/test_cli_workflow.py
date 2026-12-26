@@ -41,7 +41,7 @@ class TestCLIWorkflow(unittest.TestCase):
 
         # Cero placeholders residuales en docs, config.yaml ni skills instaladas
         check_files = [proj / ".spec" / "config.yaml", *(proj / "docs").rglob("*.md")]
-        for sk_dir in (".gemini/skills", ".claude/skills", ".cursor/skills", ".windsurf/skills"):
+        for sk_dir in (".agents/skills", ".claude/skills", ".cursor/skills", ".windsurf/skills"):
             self.assertTrue((proj / sk_dir / "frontend-deploy" / "SKILL.md").exists())
             check_files.extend((proj / sk_dir).rglob("SKILL.md"))
         for p in check_files:
@@ -49,8 +49,8 @@ class TestCLIWorkflow(unittest.TestCase):
             self.assertIsNone(re.search(r"\{\{[A-Z0-9_]+\}\}", txt), f"Placeholder residual en {p}")
 
         # Paridad multi-harness: Antigravity omite ui-grill y usa /grill-me; los otros 3 instalan ui-grill
-        self.assertFalse((proj / ".gemini" / "skills" / "ui-grill").exists())
-        self.assertIn("/grill-me", (proj / ".gemini" / "skills" / "frontend-spec" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertFalse((proj / ".agents" / "skills" / "ui-grill").exists())
+        self.assertIn("/grill-me", (proj / ".agents" / "skills" / "frontend-spec" / "SKILL.md").read_text(encoding="utf-8"))
         self.assertIn("AskUserQuestion", (proj / ".claude" / "skills" / "ui-grill" / "SKILL.md").read_text(encoding="utf-8"))
         self.assertIn("AskQuestion", (proj / ".cursor" / "skills" / "ui-grill" / "SKILL.md").read_text(encoding="utf-8"))
         self.assertIn("A) (Recomendado)", (proj / ".windsurf" / "skills" / "ui-grill" / "SKILL.md").read_text(encoding="utf-8"))

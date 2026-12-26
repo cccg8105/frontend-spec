@@ -141,7 +141,7 @@ fspec check --security
 
 | Harness | Archivo de Regla Instalado | Comandos / Workflows UI | Estrategia de Entrevista Interactiva |
 | :--- | :--- | :--- | :--- |
-| **Antigravity** | `.gemini/rules/frontend-spec.md` | Slash nativos: `/grill-me`, `/plan`, `/boost`, `/goal`, `/diagnose`, `/code-review`, `/compact` | `/grill-me` interactivo nativo |
+| **Antigravity** | `.agents/rules/frontend-spec.md` | Slash nativos: `/grill-me`, `/plan`, `/boost`, `/goal`, `/diagnose`, `/code-review`, `/compact` | `/grill-me` interactivo nativo |
 | **Claude Code** | `CLAUDE.md` (bloque gestionado) | `/ui-bootstrap`, `/ui-grill`, `/ui-plan`, `/ui-resolve` (`.claude/commands/`) | Herramienta `AskUserQuestion` (2-4 decisiones, `(Recommended)` primero) |
 | **Cursor** | `.cursor/rules/frontend-spec.mdc` | `/ui-bootstrap`, `/ui-grill`, `/ui-plan` (`.cursor/commands/`) | Herramienta `AskQuestion` por tarjeta interactiva |
 | **Windsurf** | `.windsurfrules` (bloque gestionado) | `/ui-bootstrap`, `/ui-grill`, `/ui-plan`, `/ui-execute` (`.windsurf/workflows/`) | Pausa estructurada en chat (`A) (Recomendado) / B) / C)`) |

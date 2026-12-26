@@ -129,7 +129,7 @@ mi-app-frontend/
 ├── .git/hooks/pre-commit                     # Guardrail Git portable (fspec check --staged)
 ├── .github/workflows/
 │   └── frontend-spec-check.yml               # Guardrail CI opt-in (--ci github, gestionado con marcador)
-└── [Adaptadores del harness]                 # .gemini/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill frontend-deploy)
+└── [Adaptadores del harness]                 # .agents/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill frontend-deploy)
 ```
 
 ---

@@ -28,6 +28,7 @@ Las versiones del framework se estructuran bajo `MAJOR.MINOR.PATCH` (mientras el
 - Trazabilidad inversa `UF-* -> REQ-UI-*` (`[WARN]` por defecto y `--strict-backlog` en `fspec check`), agrupación automática bajo `## Milestone vX.Y.Z` en `new_req_cmd.py`, filtrado de bloques cercados y columna `Version` ordenada por SemVer/prioridad en `sync_index_cmd.py`, y refuerzo del flujo Greenfield multi-iteración en `AGENTS.md`, `03_create_requirement.md`, skills y `guides/01-new-projects-greenfield.md` (`31/31` pruebas en verde).
 
 ### Changed
+- Migrado el adaptador de workspace y las skills de Antigravity desde `.gemini/` hacia `.agents/` (`.agents/rules/frontend-spec.md` y `.agents/skills/`), incorporando deteccion dual y migracion segura de rutas legacy `.gemini/` en `fspec update` (preservando contenido del usuario fuera de `FRONTEND-SPEC:START/END`, sin eliminar archivos ajenos y podando directorios vacios; cero escrituras en `--dry-run`) y manteniendo `.gemini` junto con `.agents` en las listas de exclusion de `bootstrap`, `check` y `ecosystem_detector`.
 - Actualizados `agent-prompts/commands/02d_plan_ui_guarantees_and_deploy.md`, `guides/01-new-projects-greenfield.md`, `guides/03-daily-workflow-two-speeds.md` y `guides/04-cli-harnesses-and-contracts.md` con el flujo `frontend-deploy` y `--ci github`.
 
 ### Fixed
