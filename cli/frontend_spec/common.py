@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
-HARNESS_NAMES: Tuple[str, ...] = ("antigravity", "cursor", "claude", "windsurf")
+HARNESS_NAMES: Tuple[str, ...] = ("antigravity", "cursor", "claude", "windsurf", "grok")
 
 SCHEME_LABELS: Dict[str, str] = {
     "semver": "SemVer 2.0.0",

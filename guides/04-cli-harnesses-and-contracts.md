@@ -65,7 +65,7 @@ También dispone de los lanzadores locales [`fspec`](../fspec) y [`fspec.ps1`](.
 
 | Comando | Flags Principales | Propósito |
 | :--- | :--- | :--- |
-| `fspec init [ruta]` | `--dir`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--versioning {semver,calver,sequential}`, `--ecosystem {nextjs,remix,nuxt,sveltekit,solid,qwik,astro,angular,vue-vite,react-vite}`, `--mode {auto,greenfield,brownfield}`, `--ci {none,github}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, skills (incluyendo `frontend-deploy`), `.graphifyignore`, `.gitignore`, hook `pre-commit` y opcionalmente el guardrail `.github/workflows/frontend-spec-check.yml` (`--ci github`). |
+| `fspec init [ruta]` | `--dir`, `--harness {all,antigravity,cursor,claude,windsurf,grok}`, `--versioning {semver,calver,sequential}`, `--ecosystem {nextjs,remix,nuxt,sveltekit,solid,qwik,astro,angular,vue-vite,react-vite}`, `--mode {auto,greenfield,brownfield}`, `--ci {none,github}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, hooks `PreToolUse` multi-harness, skills (incluyendo `frontend-deploy`), `.graphifyignore`, `.gitignore`, hook `pre-commit` y opcionalmente el guardrail `.github/workflows/frontend-spec-check.yml` (`--ci github`). |
 | `fspec update [ruta]` | `--dir`, `--harness`, `--dry-run`, `--refresh-stack`, `--ci {none,github}` | Actualiza de forma idempotente `.spec/templates/`, skills, comandos `/ui-*`, bloques delimitados de reglas, hook `pre-commit` y workflow CI gestionado (`# FRONTEND-SPEC-CI-MANAGED`) **sin destruir `docs/` existentes**. Con `--refresh-stack`, re-detecta `package.json` y sincroniza `.spec/config.yaml` y `tech-stack.md`. |
 | `fspec bootstrap [ruta]` | `--dir`, `--mode {auto,full,progressive}`, `--reset` | Escanea un proyecto existente (Brownfield), detecta Storybook e inventaria `*.stories.*`, actualiza `tech-stack.md` / `.spec/config.yaml` y genera `.spec/bootstrap-report.md` preservando casillas `- [x]`. |
 | `fspec req:new [titulo]` | `--dir`, `--domain`, `--priority {P1,P2,P3}`, `--impact {MAJOR,MINOR,PATCH}`, `--version`, `--uf`, `--tokens`, `--fast-track`, `--from-audit` | Crea bloques `REQ-UI-*` en `docs/backlog/pending.md` (o promueve hallazgos `AUDIT-UI-*`), sugiere FSM según dominio y sincroniza índices. |
@@ -102,7 +102,7 @@ frontend-spec/
 │       └── validator/                        # Validador Draft-07, W3C DTCG, tokens quemados, enlaces, Mermaid y --staged
 │
 ├── schemas/                                  # 8 contratos JSON Schema Draft-07 (cero dependencias)
-├── harnesses/                                # Reglas gestionadas por IDE/CLI (antigravity, claude, cursor, windsurf)
+├── harnesses/                                # Reglas y hooks por IDE/CLI (antigravity, claude, cursor, windsurf, grok)
 ├── templates/                                # Activos distribuibles parametrizados (.spec/, hooks, slash commands)
 ├── examples/
 │   └── sample-dashboard-ui/                  # Proyecto piloto de referencia (React + Vite + TS + Tailwind + MSW)
@@ -129,16 +129,23 @@ mi-app-frontend/
 ├── .git/hooks/pre-commit                     # Guardrail Git portable (fspec check --staged)
 ├── .github/workflows/
 │   └── frontend-spec-check.yml               # Guardrail CI opt-in (--ci github, gestionado con marcador)
-└── [Adaptadores del harness]                 # .agents/ (incl. hooks.json y hooks/spec_backlog_guard.py), CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill frontend-deploy)
+└── [Adaptadores del harness]                 # .agents/ (hooks.json + spec_backlog_guard.py), .spec/hooks/spec_backlog_guard.py, CLAUDE.md + .claude/settings.json, .cursor/hooks.json, .windsurfrules + .windsurf/, .grok/hooks/frontend-spec-backlog-guard.json
 ```
 
 ---
 
 ## 4. Coexistencia en Monorepos y Defensa en Profundidad (3 Capas)
 
-* **Bloques Delimitados:** Todos los archivos compartibles utilizan marcadores `<!-- FRONTEND-SPEC:START -->`..`<!-- FRONTEND-SPEC:END -->` (`CLAUDE.md`, `.windsurfrules`) y `# FRONTEND-SPEC:START`..`# FRONTEND-SPEC:END` (`.git/hooks/pre-commit`). En `.agents/hooks.json`, `fspec init` y `fspec update` fusionan únicamente la clave `"frontend-spec-backlog-guard"`, preservando hooks ajenos y cualquier `"enabled": false` definido por el usuario (si el JSON existente es inválido, emiten `[WARN]` y omiten la escritura).
+* **Bloques Delimitados y Fusión JSON Segura:** Todos los archivos Markdown compartibles utilizan marcadores `<!-- FRONTEND-SPEC:START -->`..`<!-- FRONTEND-SPEC:END -->` (`CLAUDE.md`, `.windsurfrules`) y `# FRONTEND-SPEC:START`..`# FRONTEND-SPEC:END` (`.git/hooks/pre-commit`). Para hooks `PreToolUse`, `fspec init` y `fspec update` fusionan únicamente la entrada gestionada (`spec_backlog_guard.py`) en `.agents/hooks.json` (preservando `"enabled": false` y hooks ajenos), `.claude/settings.json` (preservando `permissions`, `env`, MCPs y entradas ajenas de `hooks.PreToolUse`) y `.cursor/hooks.json` (preservando `"version": 1` y entradas ajenas de `hooks.preToolUse`). Si el JSON existente es inválido, emiten `[WARN]` y omiten la escritura. En Grok Build se instala el archivo dedicado `.grok/hooks/frontend-spec-backlog-guard.json`.
 * **Defensa en Profundidad de 3 Capas (`PreToolUse` -> `pre-commit` -> CI):**
-  1. **Capa 1 (`PreToolUse`):** `.agents/hooks.json` invoca `.agents/hooks/spec_backlog_guard.py` (100% `stdlib`, fail-open) delegando en `fspec check --guard-path <archivo>`. Exige `REQ-UI-*` activo en `docs/backlog/pending.md`, coincidencia en `Fronteras y Artefactos` y `Versión Objetivo` SemVer válida (`^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`). Configurable con `hooks.pre_tool_use_mode: deny|ask|off` en `.spec/config.yaml` o `--hook-mode`.
+  1. **Capa 1 (`PreToolUse`):** El script compartido `.spec/hooks/spec_backlog_guard.py` (y copia idéntica en `.agents/hooks/spec_backlog_guard.py`, 100% `stdlib`, fail-open) traduce la decisión de `fspec check --guard-path <archivo>` con `--format {antigravity,claude,cursor,grok}`. Extrae la ruta desde `toolCall.args` (Antigravity) o `tool_input` (Claude Code, Cursor, Grok Build) y resuelve la raíz desde `cwd`, `workspacePaths[0]` o `CLAUDE_PROJECT_DIR`. Exige `REQ-UI-*` activo en `docs/backlog/pending.md`, coincidencia en `Fronteras y Artefactos` y `Versión Objetivo` SemVer válida (`^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`). Configurable con `hooks.pre_tool_use_mode: deny|ask|off` en `.spec/config.yaml` o `--hook-mode`.
+
+| Harness | Archivo de Configuración | Flag `--format` | Contrato de Salida / Activación |
+| :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` | `antigravity` *(default)* | Exit `0`, JSON `{"decision": "allow"\|"deny"\|"ask", "reason": "..."}` |
+| **Claude Code** | `.claude/settings.json` | `claude` | Exit `0`, `{}` en `allow`; `hookSpecificOutput` en `deny`/`ask` |
+| **Cursor** | `.cursor/hooks.json` | `cursor` | Exit `0`, `{"permission": "allow"\|"deny"\|"ask", "user_message", "agent_message"}` |
+| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` | `grok` | Exit `0` en `allow`/`ask`; `stderr` + exit `2` en `deny` (requiere `/hooks-trust`) |
   2. **Capa 2 (`pre-commit` / `fspec check --staged`):** Al hacer `git commit`, bloquea cambios en código fuente frontend (`src/`, `app/`, `pages/`, `components/`, etc.) sin un `REQ-UI-*` activo cuyas fronteras cubran esos archivos (escape de emergencia: `git commit --no-verify`).
   3. **Capa 3 (CI / `--ci github`):** Valida el repositorio completo en Pull Requests mediante `.github/workflows/frontend-spec-check.yml`.
 

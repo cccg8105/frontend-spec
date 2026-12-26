@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hook PreToolUse agnostico al harness para frontend-spec (100% stdlib, fail-open)."""
+"""Hook PreToolUse multi-harness para frontend-spec (100% stdlib, fail-open)."""
 
 from __future__ import annotations
 
@@ -16,35 +16,112 @@ if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 _PATH_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file")
 _VALID_DECISIONS = ("allow", "deny", "ask")
+_VALID_FORMATS = ("antigravity", "claude", "cursor", "grok")
 
 
-def _emit_json(decision: str, reason: Optional[str] = None) -> None:
+def _parse_format(argv: List[str]) -> str:
+    """Extrae --format sin abortar con codigo 2 (reservado para deny en Grok)."""
+    fmt = "antigravity"
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--format" and i + 1 < len(argv):
+            candidate = argv[i + 1].strip().lower()
+            if candidate in _VALID_FORMATS:
+                fmt = candidate
+            i += 2
+            continue
+        if arg.startswith("--format="):
+            candidate = arg.split("=", 1)[1].strip().lower()
+            if candidate in _VALID_FORMATS:
+                fmt = candidate
+        i += 1
+    return fmt
+
+
+def _emit_response(fmt: str, decision: str, reason: Optional[str] = None) -> int:
+    reason_text = reason.strip() if isinstance(reason, str) else ""
+
+    if fmt == "claude":
+        if decision == "allow":
+            sys.stdout.write("{}\n")
+        else:
+            payload = {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": decision,
+                    "permissionDecisionReason": reason_text,
+                }
+            }
+            sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if fmt == "cursor":
+        if decision == "allow":
+            payload = {"permission": "allow"}
+        else:
+            payload = {
+                "permission": decision,
+                "user_message": reason_text,
+                "agent_message": reason_text,
+            }
+        sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if fmt == "grok":
+        if decision == "deny":
+            msg = reason_text or "Edicion bloqueada por frontend-spec PreToolUse guard."
+            sys.stderr.write(msg + "\n")
+            sys.stderr.flush()
+            return 2
+        payload = {"decision": decision}
+        if decision == "ask" and reason_text:
+            payload["reason"] = reason_text
+        sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    # antigravity (default)
     payload = {"decision": decision}
-    if decision != "allow" and reason:
-        payload["reason"] = reason
+    if decision != "allow" and reason_text:
+        payload["reason"] = reason_text
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
+    return 0
 
 
-def _emit_allow() -> None:
-    _emit_json("allow")
+def _emit_allow(fmt: str) -> int:
+    return _emit_response(fmt, "allow")
+
+
+def _extract_path_from_mapping(mapping: Any) -> Optional[str]:
+    if not isinstance(mapping, dict):
+        return None
+    for key in _PATH_KEYS:
+        val = mapping.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
 
 
 def _extract_target_path(payload: dict[str, Any]) -> Optional[str]:
     tool_call = payload.get("toolCall")
-    if not isinstance(tool_call, dict):
-        return None
-    args = tool_call.get("args")
-    if not isinstance(args, dict):
-        return None
-    for key in _PATH_KEYS:
-        val = args.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return None
+    if isinstance(tool_call, dict):
+        found = _extract_path_from_mapping(tool_call.get("args"))
+        if found:
+            return found
+
+    return _extract_path_from_mapping(payload.get("tool_input"))
 
 
 def _find_project_root(payload: dict[str, Any]) -> Optional[Path]:
@@ -58,6 +135,10 @@ def _find_project_root(payload: dict[str, Any]) -> Optional[Path]:
         first_ws = ws_paths[0]
         if isinstance(first_ws, str) and first_ws.strip():
             candidates.append(first_ws.strip())
+
+    env_project_dir = os.environ.get("CLAUDE_PROJECT_DIR")
+    if isinstance(env_project_dir, str) and env_project_dir.strip():
+        candidates.append(env_project_dir.strip())
 
     for raw_start in candidates:
         start = Path(raw_start)
@@ -101,31 +182,27 @@ def _resolve_cli_command(project_root: Path, target_path: str) -> Optional[List[
 
 
 def main() -> int:
+    fmt = _parse_format(sys.argv[1:])
     try:
         raw_input = sys.stdin.read()
         if not raw_input or not raw_input.strip():
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         payload = json.loads(raw_input)
         if not isinstance(payload, dict):
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         target_path = _extract_target_path(payload)
         if not target_path:
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         project_root = _find_project_root(payload)
         if project_root is None:
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         cmd = _resolve_cli_command(project_root, target_path)
         if cmd is None:
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         env = dict(os.environ)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -140,33 +217,26 @@ def main() -> int:
             env=env,
         )
         if proc.returncode != 0:
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         stdout_text = (proc.stdout or "").strip()
         if not stdout_text:
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         result = json.loads(stdout_text)
         if not isinstance(result, dict):
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         decision = result.get("decision")
         if decision not in _VALID_DECISIONS:
-            _emit_allow()
-            return 0
+            return _emit_allow(fmt)
 
         reason = result.get("reason")
         if isinstance(reason, str) and reason.strip():
-            _emit_json(decision, reason.strip())
-        else:
-            _emit_json(decision)
-        return 0
+            return _emit_response(fmt, decision, reason.strip())
+        return _emit_response(fmt, decision)
     except Exception:
-        _emit_allow()
-        return 0
+        return _emit_allow(fmt)
 
 
 if __name__ == "__main__":
