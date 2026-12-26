@@ -35,6 +35,7 @@ SKIP_DIRS = {
     ".cursor",
     ".claude",
     ".windsurf",
+    ".grok",
 }
 
 UI_COMPONENT_EXTS = {".tsx", ".jsx", ".vue", ".svelte", ".astro"}

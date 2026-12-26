@@ -40,6 +40,9 @@ HARNESS_DETECTION_PATHS: Dict[str, List[Path]] = {
         Path(".windsurf/workflows/ui-plan.md"),
         Path(".windsurf/skills/frontend-spec"),
     ],
+    "grok": [
+        Path(".grok/hooks/frontend-spec-backlog-guard.json"),
+    ],
 }
 
 
@@ -240,6 +243,202 @@ ANTIGRAVITY_MANAGED_SKILLS: Tuple[str, ...] = (
 
 
 ANTIGRAVITY_HOOK_KEY = "frontend-spec-backlog-guard"
+GUARD_SCRIPT_MARKER = "spec_backlog_guard.py"
+
+
+def _is_claude_managed_hook_entry(entry: object) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    nested_hooks = entry.get("hooks")
+    if not isinstance(nested_hooks, list):
+        return False
+    return any(
+        isinstance(h, dict) and GUARD_SCRIPT_MARKER in str(h.get("command", ""))
+        for h in nested_hooks
+    )
+
+
+def _is_cursor_managed_hook_entry(entry: object) -> bool:
+    return isinstance(entry, dict) and GUARD_SCRIPT_MARKER in str(entry.get("command", ""))
+
+
+def update_claude_settings_hooks_json(
+    dest_path: Path, src_path: Path, dry_run: bool = False
+) -> str:
+    """Fusiona la entrada PreToolUse en .claude/settings.json preservando claves y hooks ajenos."""
+    src_data = json.loads(src_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(src_data, dict)
+        or not isinstance(src_data.get("hooks"), dict)
+        or not isinstance(src_data["hooks"].get("PreToolUse"), list)
+        or not src_data["hooks"]["PreToolUse"]
+    ):
+        return "INVALID_TEMPLATE"
+
+    managed_entry = src_data["hooks"]["PreToolUse"][0]
+
+    if not dest_path.exists():
+        if not dry_run:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_path.write_text(
+                json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        return "CREATED"
+
+    try:
+        existing = json.loads(dest_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return "INVALID_JSON"
+
+    if not isinstance(existing, dict):
+        return "INVALID_JSON"
+
+    hooks_raw = existing.get("hooks")
+    if hooks_raw is not None and not isinstance(hooks_raw, dict):
+        return "INVALID_JSON"
+    hooks_obj = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
+
+    pre_raw = hooks_obj.get("PreToolUse")
+    if pre_raw is not None and not isinstance(pre_raw, list):
+        return "INVALID_JSON"
+    entries = list(pre_raw) if isinstance(pre_raw, list) else []
+
+    new_entries: List[object] = []
+    replaced = False
+    has_foreign = False
+    for entry in entries:
+        if _is_claude_managed_hook_entry(entry):
+            if not replaced:
+                new_entries.append(managed_entry)
+                replaced = True
+        else:
+            has_foreign = True
+            new_entries.append(entry)
+    if not replaced:
+        new_entries.append(managed_entry)
+
+    hooks_obj["PreToolUse"] = new_entries
+    merged = dict(existing)
+    merged["hooks"] = hooks_obj
+
+    if not dry_run:
+        dest_path.write_text(
+            json.dumps(merged, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    if replaced:
+        return "UPDATED_ENTRY"
+    has_other_keys = any(k != "hooks" for k in existing) or any(
+        k != "PreToolUse" for k in hooks_obj
+    )
+    return "MERGED_PRESERVING_USER_CONFIG" if (has_foreign or has_other_keys) else "UPDATED_ENTRY"
+
+
+def update_cursor_hooks_json(
+    dest_path: Path, src_path: Path, dry_run: bool = False
+) -> str:
+    """Fusiona la entrada preToolUse en .cursor/hooks.json preservando version y hooks ajenos."""
+    src_data = json.loads(src_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(src_data, dict)
+        or not isinstance(src_data.get("hooks"), dict)
+        or not isinstance(src_data["hooks"].get("preToolUse"), list)
+        or not src_data["hooks"]["preToolUse"]
+    ):
+        return "INVALID_TEMPLATE"
+
+    managed_entry = src_data["hooks"]["preToolUse"][0]
+
+    if not dest_path.exists():
+        if not dry_run:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_path.write_text(
+                json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        return "CREATED"
+
+    try:
+        existing = json.loads(dest_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return "INVALID_JSON"
+
+    if not isinstance(existing, dict):
+        return "INVALID_JSON"
+
+    hooks_raw = existing.get("hooks")
+    if hooks_raw is not None and not isinstance(hooks_raw, dict):
+        return "INVALID_JSON"
+    hooks_obj = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
+
+    pre_raw = hooks_obj.get("preToolUse")
+    if pre_raw is not None and not isinstance(pre_raw, list):
+        return "INVALID_JSON"
+    entries = list(pre_raw) if isinstance(pre_raw, list) else []
+
+    new_entries: List[object] = []
+    replaced = False
+    has_foreign = False
+    for entry in entries:
+        if _is_cursor_managed_hook_entry(entry):
+            if not replaced:
+                new_entries.append(managed_entry)
+                replaced = True
+        else:
+            has_foreign = True
+            new_entries.append(entry)
+    if not replaced:
+        new_entries.append(managed_entry)
+
+    hooks_obj["preToolUse"] = new_entries
+    merged = dict(existing)
+    if "version" not in merged:
+        merged["version"] = src_data.get("version", 1)
+    merged["hooks"] = hooks_obj
+
+    if not dry_run:
+        dest_path.write_text(
+            json.dumps(merged, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    if replaced:
+        return "UPDATED_ENTRY"
+    has_other_hooks = any(k != "preToolUse" for k in hooks_obj)
+    return "MERGED_PRESERVING_USER_HOOKS" if (has_foreign or has_other_hooks) else "UPDATED_ENTRY"
+
+
+def update_grok_hooks_json(
+    dest_path: Path, src_path: Path, dry_run: bool = False
+) -> str:
+    """Instala o actualiza el archivo dedicado .grok/hooks/frontend-spec-backlog-guard.json."""
+    src_data = json.loads(src_path.read_text(encoding="utf-8"))
+    if not isinstance(src_data, dict):
+        return "INVALID_TEMPLATE"
+
+    status = "UPDATED" if dest_path.exists() else "CREATED"
+    if not dry_run:
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        dest_path.write_text(
+            json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    return status
+
+
+def _install_shared_guard_script(
+    target_dir: Path, templates_root: Path, dry_run: bool = False
+) -> Optional[Path]:
+    src = templates_root / ".spec" / "hooks" / "spec_backlog_guard.py"
+    if not src.is_file():
+        return None
+    dest = target_dir / ".spec" / "hooks" / "spec_backlog_guard.py"
+    if not dry_run:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+    return dest
 
 
 def update_antigravity_hooks_json(
@@ -549,6 +748,61 @@ def install_or_update_harness(
         ):
             if msg not in logs:
                 logs.append(msg)
+
+    elif h_name in ("claude", "cursor", "grok"):
+        shared_dest = _install_shared_guard_script(
+            target_dir, templates_root, dry_run=dry_run
+        )
+        if shared_dest is not None:
+            logs.append(
+                f"Hook script compartido: {shared_dest.relative_to(target_dir).as_posix()}"
+            )
+
+        if h_name == "claude":
+            claude_cfg_src = harnesses_root / "claude" / "settings.hooks.json"
+            claude_cfg_dest = target_dir / ".claude" / "settings.json"
+            if claude_cfg_src.is_file():
+                c_status = update_claude_settings_hooks_json(
+                    claude_cfg_dest, claude_cfg_src, dry_run=dry_run
+                )
+                if c_status == "INVALID_JSON":
+                    logs.append(
+                        f"[WARN] {claude_cfg_dest.relative_to(target_dir).as_posix()} contiene JSON "
+                        "invalido; se omite la fusion automatica para no sobrescribir configuracion del usuario."
+                    )
+                elif c_status != "INVALID_TEMPLATE":
+                    logs.append(
+                        f"Hook config claude ({claude_cfg_dest.relative_to(target_dir).as_posix()}): {c_status}"
+                    )
+        elif h_name == "cursor":
+            cursor_cfg_src = harnesses_root / "cursor" / "hooks.json"
+            cursor_cfg_dest = target_dir / ".cursor" / "hooks.json"
+            if cursor_cfg_src.is_file():
+                cu_status = update_cursor_hooks_json(
+                    cursor_cfg_dest, cursor_cfg_src, dry_run=dry_run
+                )
+                if cu_status == "INVALID_JSON":
+                    logs.append(
+                        f"[WARN] {cursor_cfg_dest.relative_to(target_dir).as_posix()} contiene JSON "
+                        "invalido; se omite la fusion automatica para no sobrescribir hooks del usuario."
+                    )
+                elif cu_status != "INVALID_TEMPLATE":
+                    logs.append(
+                        f"Hook config cursor ({cursor_cfg_dest.relative_to(target_dir).as_posix()}): {cu_status}"
+                    )
+        elif h_name == "grok":
+            grok_cfg_src = harnesses_root / "grok" / "hooks.json"
+            grok_cfg_dest = (
+                target_dir / ".grok" / "hooks" / "frontend-spec-backlog-guard.json"
+            )
+            if grok_cfg_src.is_file():
+                g_status = update_grok_hooks_json(
+                    grok_cfg_dest, grok_cfg_src, dry_run=dry_run
+                )
+                if g_status != "INVALID_TEMPLATE":
+                    logs.append(
+                        f"Hook config grok ({grok_cfg_dest.relative_to(target_dir).as_posix()}): {g_status}"
+                    )
 
     return logs
 

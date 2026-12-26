@@ -46,6 +46,7 @@ NON_SOURCE_PREFIXES = (
     ".cursor/",
     ".claude/",
     ".windsurf/",
+    ".grok/",
     ".github/",
     "public/",
     "static/",

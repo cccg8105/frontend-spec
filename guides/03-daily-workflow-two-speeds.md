@@ -139,7 +139,7 @@ fspec check --security
 
 Para evitar cambios sin trazabilidad en código fuente, `frontend-spec` aplica tres capas complementarias:
 
-1. **Capa 1 — Hook `PreToolUse` (`.agents/hooks.json` + `.agents/hooks/spec_backlog_guard.py`):** Bloquea en tiempo de edición de agentes (Antigravity) cualquier modificación a código fuente frontend si no existe un `REQ-UI-*` activo en `docs/backlog/pending.md`, si el archivo no figura en `Fronteras y Artefactos` o si la `Versión Objetivo` no es SemVer válida (ej. `v0.2.0`).
+1. **Capa 1 — Hook `PreToolUse` multi-harness (`.agents/hooks/spec_backlog_guard.py` / `.spec/hooks/spec_backlog_guard.py`):** Bloquea en tiempo de edición de agentes cualquier modificación a código fuente frontend si no existe un `REQ-UI-*` activo en `docs/backlog/pending.md`, si el archivo no figura en `Fronteras y Artefactos` o si la `Versión Objetivo` no es SemVer válida (ej. `v0.2.0`).
 2. **Capa 2 — Hook `pre-commit` (`fspec check --staged`):** Valida el staging de Git antes de confirmar un commit local.
 3. **Capa 3 — CI (`--ci github`):** Ejecuta `fspec check` en Pull Requests y pushes mediante `.github/workflows/frontend-spec-check.yml`.
 
@@ -152,7 +152,16 @@ hooks:
 
 - `deny` *(por defecto)*: bloquea la edición con mensaje accionable.
 - `ask`: solicita confirmación humana antes de editar.
-- `off`: desactiva la evaluación sin borrar el hook. También puede deshabilitarse por harness con `"enabled": false` dentro de `"frontend-spec-backlog-guard"` en `.agents/hooks.json` (preservado por `fspec update`).
+- `off`: desactiva la evaluación sin borrar el hook. En Antigravity también puede deshabilitarse por harness con `"enabled": false` dentro de `"frontend-spec-backlog-guard"` en `.agents/hooks.json` (preservado por `fspec update`).
+
+Adaptadores `PreToolUse` por harness (script compartido `.spec/hooks/spec_backlog_guard.py`, copia sincronizada en `.agents/hooks/spec_backlog_guard.py` para Antigravity):
+
+| Harness | Archivo de Configuración | Formato CLI | Respuesta / Activación |
+| :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` (merge por clave `frontend-spec-backlog-guard`) | `--format antigravity` *(por defecto)* | Exit `0`, JSON `{"decision": "allow"\|"deny"\|"ask", "reason": "..."}` |
+| **Claude Code** | `.claude/settings.json` (merge en `hooks.PreToolUse` preservando `permissions`, `env` y MCPs) | `--format claude` | Exit `0`, `{}` en `allow`; `hookSpecificOutput` (`permissionDecision` / `permissionDecisionReason`) en `deny`/`ask` |
+| **Cursor** | `.cursor/hooks.json` (merge en `hooks.preToolUse` preservando `"version": 1` y hooks ajenos) | `--format cursor` | Exit `0`, `{"permission": "allow"}` o `{"permission": "deny"\|"ask", "user_message", "agent_message"}` |
+| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` (archivo dedicado) | `--format grok` | Exit `0` en `allow`/`ask` (JSON `decision`), **`stderr` + exit `2` en `deny`**. Ejecutar `/hooks-trust` para confiar en el hook |
 
 ---
 
@@ -166,6 +175,7 @@ hooks:
 | **Claude Code** | `CLAUDE.md` (bloque gestionado) | `/ui-bootstrap`, `/ui-grill`, `/ui-plan`, `/ui-resolve` (`.claude/commands/`) | Herramienta `AskUserQuestion` (2-4 decisiones, `(Recommended)` primero) |
 | **Cursor** | `.cursor/rules/frontend-spec.mdc` | `/ui-bootstrap`, `/ui-grill`, `/ui-plan` (`.cursor/commands/`) | Herramienta `AskQuestion` por tarjeta interactiva |
 | **Windsurf** | `.windsurfrules` (bloque gestionado) | `/ui-bootstrap`, `/ui-grill`, `/ui-plan`, `/ui-execute` (`.windsurf/workflows/`) | Pausa estructurada en chat (`A) (Recomendado) / B) / C)`) |
+| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` *(guardrail `PreToolUse`)* | Hook `PreToolUse` (`Edit\|Write`); activar con `/hooks-trust` | N/A (adaptador dedicado al guardrail `PreToolUse`) |
 
 ---
 
