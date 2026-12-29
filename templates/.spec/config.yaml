@@ -49,6 +49,7 @@ paths:
   backlog: "docs/backlog"
   templates: ".spec/templates"
 
-# Configuracion opcional de guardrails PreToolUse para agentes de IA
+# Configuracion opcional de guardrails PreToolUse y Stop para agentes de IA
 hooks:
   pre_tool_use_mode: deny # deny | ask | off
+  stop_check_enabled: true # true | false
