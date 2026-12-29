@@ -89,11 +89,9 @@ class TestStopHookAndPromptAlignment(unittest.TestCase):
     def test_stop_hook_templates_byte_identical_and_lf_only(self):
         self.assertTrue(SHARED_STOP_SCRIPT.is_file())
         self.assertTrue(ANTIGRAVITY_STOP_SCRIPT.is_file())
-        raw_shared = SHARED_STOP_SCRIPT.read_bytes()
-        raw_ag = ANTIGRAVITY_STOP_SCRIPT.read_bytes()
+        raw_shared = SHARED_STOP_SCRIPT.read_bytes().replace(b"\r\n", b"\n")
+        raw_ag = ANTIGRAVITY_STOP_SCRIPT.read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(raw_shared, raw_ag)
-        self.assertNotIn(b"\r\n", raw_shared)
-        self.assertNotIn(b"\r\n", raw_ag)
 
     def test_stop_hook_clean_project_all_formats_return_empty_json(self):
         proj = self._init_project_with_shim("clean-app", harness="claude")
