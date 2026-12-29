@@ -10,14 +10,16 @@
 4. **Contratos Draft-07, Seguridad y Puente Backend:** Validación sin dependencias (`schemas/`) para flujos UX, RFC 7807, `Idempotency-Key`, MSW, Web Vitals, XSS/CSP y diagnóstico de vulnerabilidades de Dependabot con GitHub CLI (`gh` / `fspec check --security`).
 5. **Gatekeeper de Dos Velocidades, Defensa en Profundidad (3 Capas) y Modelo de 3 Capas:** Rigor completo para cambios `MAJOR`/`MINOR` (con Detalle de Cambio obligatorio `--with-change-spec`), carril ligero *Fast-Track* para `PATCH` (capaz de enriquecer flujos `UF-*` existentes vía `--uf`) y protección en tres capas (`PreToolUse` -> `pre-commit` -> CI) con adaptadores para **Antigravity, Claude Code, Cursor y Grok Build** configurable con `hooks.pre_tool_use_mode: deny|ask|off` en `.spec/config.yaml`.
 
-### Matriz Multi-Harness de Guardrails `PreToolUse`
+### Matriz Multi-Harness de Guardrails `PreToolUse` y `Stop`
 
-| Harness | Configuración Gestionada | Flag `--format` | Salida / Nota |
-| :--- | :--- | :--- | :--- |
-| **Antigravity** | `.agents/hooks.json` | `antigravity` *(default)* | Exit `0`, `{"decision", "reason"}` |
-| **Claude Code** | `.claude/settings.json` *(merge seguro)* | `claude` | Exit `0`, `{}` o `hookSpecificOutput` |
-| **Cursor** | `.cursor/hooks.json` *(merge seguro)* | `cursor` | Exit `0`, `{"permission", "user_message", "agent_message"}` |
-| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` | `grok` | Exit `0` en `allow`/`ask`; `stderr` + exit `2` en `deny` (ejecutar `/hooks-trust`) |
+El hook **`Stop`** (`spec_stop_check.py`) viene habilitado por defecto (`hooks.stop_check_enabled: true` en `.spec/config.yaml`) y ejecuta `fspec check --dir <project_root>` (sin `--strict-backlog`) al cerrar el turno, con **guardia anti-bucle estricta** (máximo 1 auto-continuación por turno) y comportamiento *fail-open*.
+
+| Harness | Configuración Gestionada | Flag `--format` | `PreToolUse` | `Stop` (si `fspec check` falla) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` | `antigravity` *(default)* | Exit `0`, `{"decision", "reason"}` | Exit `0`, `{"decision": "continue", "reason"}` |
+| **Claude Code** | `.claude/settings.json` *(merge seguro)* | `claude` | Exit `0`, `{}` o `hookSpecificOutput` | Exit `0`, `{"decision": "block", "reason"}` |
+| **Cursor** | `.cursor/hooks.json` *(merge seguro)* | `cursor` | Exit `0`, `{"permission", "user_message", "agent_message"}` | Exit `0`, `{"followup_message"}` |
+| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` | `grok` | Exit `0` en `allow`/`ask`; `stderr` + exit `2` en `deny` (`/hooks-trust`) | `stderr` + exit `2` |
 
 ---
 

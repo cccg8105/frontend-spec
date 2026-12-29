@@ -22,24 +22,33 @@ flowchart LR
 
 ---
 
-## Árbol de Decisión de Dos Velocidades
+## Árbol de Decisión de Dos Velocidades (Flujo Autónomo de 12 Pasos)
+
+El usuario nunca necesita conocer ni ejecutar manualmente `fspec req:new`, `fspec sync`, `fspec check` ni `fspec resolve`; el agente ejecuta el CLI de forma autónoma en cada punto de control.
 
 ```mermaid
 flowchart TD
-    S["Solicitud de Cambio UI"] --> Q{"Altera rutas, props publicas, tokens globales o contratos API?"}
-    Q -->|"Si (MAJOR / MINOR)"| F1["Carril Completo: Entrevista /ui-grill + Revisar docs/functional/index.md"]
-    F1 --> F2["Enriquecer o crear UF-* + Evaluacion Heuristica FSM"]
-    F2 --> F3["Tokens / Rutas / Componentes / Estado + Detalle de Cambio + Test Spec-First"]
-    F3 --> F4["fspec req:new --with-change-spec + Plan /ui-plan -> Aprobacion Humana"]
-    F4 --> EXEC["Implementacion acotada a Fronteras [NEW]/[MODIFY]/[DELETE]"]
-    Q -->|"No (PATCH / Hotfix)"| P1["Carril Fast-Track: fspec req:new --impact PATCH (con --uf si enriquece UF-*)"]
-    P1 --> P2["Diagnostico /diagnose + Test de regresion en rojo"]
-    P2 --> P3["Confirmacion breve de archivos"]
-    P3 --> EXEC
-    EXEC --> CHK["fspec check + Suite Unit/E2E + /code-review"]
-    CHK --> FEEDBACK["Checklist Pre-Resolve: Confirmar o enriquecer UF-* y Docs Tecnicos/Diseno"]
-    FEEDBACK --> RES["fspec resolve REQ-UI-XXX --bump"]
+    S["Solicitud de Cambio UI"] --> Q{"Impacto MAJOR / MINOR?"}
+    Q -->|"Si (Carril Completo)"| F1["1. Entrevista (/ui-grill o /grill-me)"]
+    F1 --> F2["2. Enriquecer o crear UF-* + Matriz FSM + tokens/tecnicos"]
+    F2 --> F3["3. Registrar REQ-UI-* en pending.md (--with-change-spec)"]
+    F3 --> F4["4. Pruebas Spec-First (en rojo)"]
+    F4 --> F5["5. fspec sync && fspec check"]
+    F5 --> F6["6. Gatekeeper /plan o /ui-plan (Aprobacion)"]
+    F6 --> S7["7. Implementar en Fronteras y Artefactos (Hook PreToolUse activo)"]
+    Q -->|"No (PATCH Fast-Track)"| P1["1. Bloque compacto en pending.md + fspec sync (con --uf opcional)"]
+    P1 --> P2["2. /diagnose (o gh + auditor local) + test de regresion en rojo"]
+    P2 --> P3["3. Confirmacion breve de archivos"]
+    P3 --> S7
+    S7 --> S8["8. Pruebas en bucle hasta 100% en verde"]
+    S8 -->|"Fallo"| S7
+    S8 -->|"Verde"| S9["9. /code-review + Checklist Pre-Resolve (<= 3 filas) + marcar [x]"]
+    S9 --> S10["10. fspec sync && fspec check + graphify update condicional"]
+    S10 --> S11["11. fspec resolve REQ-UI-ID (con --bump al cerrar hito)"]
+    S11 --> S12["12. Confirmar pending.md limpio y archivado en changelog.md (Hook Stop)"]
 ```
+
+*Nota sobre Graphify condicional (Paso 10):* Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, el agente ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, lo omite sin bloquear el cierre.
 
 ---
 
@@ -143,25 +152,28 @@ Para evitar cambios sin trazabilidad en código fuente, `frontend-spec` aplica t
 2. **Capa 2 — Hook `pre-commit` (`fspec check --staged`):** Valida el staging de Git antes de confirmar un commit local.
 3. **Capa 3 — CI (`--ci github`):** Ejecuta `fspec check` en Pull Requests y pushes mediante `.github/workflows/frontend-spec-check.yml`.
 
-Configuración de la Capa 1 en `.spec/config.yaml`:
+Configuración de la Capa 1 (`PreToolUse` y `Stop`) en `.spec/config.yaml`:
 
 ```yaml
 hooks:
   pre_tool_use_mode: deny # deny | ask | off
+  stop_check_enabled: true # true | false
 ```
 
-- `deny` *(por defecto)*: bloquea la edición con mensaje accionable.
-- `ask`: solicita confirmación humana antes de editar.
-- `off`: desactiva la evaluación sin borrar el hook. En Antigravity también puede deshabilitarse por harness con `"enabled": false` dentro de `"frontend-spec-backlog-guard"` en `.agents/hooks.json` (preservado por `fspec update`).
+- `pre_tool_use_mode`:
+  - `deny` *(por defecto)*: bloquea la edición con mensaje accionable.
+  - `ask`: solicita confirmación humana antes de editar.
+  - `off`: desactiva la evaluación sin borrar el hook. En Antigravity también puede deshabilitarse por harness con `"enabled": false` dentro de `"frontend-spec-backlog-guard"` en `.agents/hooks.json` (preservado por `fspec update`).
+- `stop_check_enabled` *(por defecto `true`)*: habilita el hook **`Stop`** (`spec_stop_check.py`) en los 4 harnesses con soporte de hooks (**Antigravity, Claude Code, Cursor y Grok Build**). Al cerrar el turno, ejecuta `fspec check --dir <project_root>` (sin `--strict-backlog`, para evitar falsos positivos durante `/plan`) y aplica **guardias anti-bucle estrictas** (máximo 1 auto-continuación por turno; sale inmediatamente con `{}` ante `continuationActive: true`, `terminationReason` distinto de `NO_TOOL_CALL`, `stop_hook_active: true`, `loop_count >= 1` o `status` `aborted`/`error`). Además es 100% *fail-open* ante JSON inválido, CLI ausente o timeout.
 
-Adaptadores `PreToolUse` por harness (script compartido `.spec/hooks/spec_backlog_guard.py`, copia sincronizada en `.agents/hooks/spec_backlog_guard.py` para Antigravity):
+Adaptadores `PreToolUse` y `Stop` por harness (scripts compartidos `.spec/hooks/spec_backlog_guard.py` y `.spec/hooks/spec_stop_check.py`, copias idénticas en `.agents/hooks/` para Antigravity):
 
-| Harness | Archivo de Configuración | Formato CLI | Respuesta / Activación |
-| :--- | :--- | :--- | :--- |
-| **Antigravity** | `.agents/hooks.json` (merge por clave `frontend-spec-backlog-guard`) | `--format antigravity` *(por defecto)* | Exit `0`, JSON `{"decision": "allow"\|"deny"\|"ask", "reason": "..."}` |
-| **Claude Code** | `.claude/settings.json` (merge en `hooks.PreToolUse` preservando `permissions`, `env` y MCPs) | `--format claude` | Exit `0`, `{}` en `allow`; `hookSpecificOutput` (`permissionDecision` / `permissionDecisionReason`) en `deny`/`ask` |
-| **Cursor** | `.cursor/hooks.json` (merge en `hooks.preToolUse` preservando `"version": 1` y hooks ajenos) | `--format cursor` | Exit `0`, `{"permission": "allow"}` o `{"permission": "deny"\|"ask", "user_message", "agent_message"}` |
-| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` (archivo dedicado) | `--format grok` | Exit `0` en `allow`/`ask` (JSON `decision`), **`stderr` + exit `2` en `deny`**. Ejecutar `/hooks-trust` para confiar en el hook |
+| Harness | Archivo de Configuración | Formato CLI | `PreToolUse` | `Stop` (si `fspec check` falla) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` (merge por clave `frontend-spec-backlog-guard`) | `--format antigravity` *(por defecto)* | Exit `0`, JSON `{"decision": "allow"\|"deny"\|"ask", "reason": "..."}` | Exit `0`, JSON `{"decision": "continue", "reason": "..."}` |
+| **Claude Code** | `.claude/settings.json` (merge en `hooks.PreToolUse` y `hooks.Stop` preservando `permissions`, `env` y MCPs) | `--format claude` | Exit `0`, `{}` en `allow`; `hookSpecificOutput` en `deny`/`ask` | Exit `0`, JSON `{"decision": "block", "reason": "..."}` |
+| **Cursor** | `.cursor/hooks.json` (merge en `hooks.preToolUse` y `hooks.stop` preservando `"version": 1` y hooks ajenos) | `--format cursor` | Exit `0`, `{"permission": "allow"\|"deny"\|"ask", "user_message", "agent_message"}` | Exit `0`, JSON `{"followup_message": "..."}` |
+| **Grok Build** | `.grok/hooks/frontend-spec-backlog-guard.json` (archivo dedicado) | `--format grok` | Exit `0` en `allow`/`ask`; **`stderr` + exit `2` en `deny`** (`/hooks-trust`) | **`stderr` + exit `2`** (máx. 1 reintento por anti-bucle) |
 
 ---
 

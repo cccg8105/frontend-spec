@@ -11,13 +11,14 @@ Este proyecto implementa la metodología **`frontend-spec` v1.3.0** con soporte 
 ### REGLA DE ORO: PROHIBIDO CODIFICAR SIN REQUERIMIENTO EN EL BACKLOG
 **Nunca modifiques código fuente (`src/`, `app/`, `pages/`, `components/`) sin que exista un requerimiento `REQ-UI-*` registrado en `docs/backlog/pending.md` y aprobado explícitamente por el usuario.**
 **Solo lectura de auditoría:** Trata `docs/backlog/audit-proposals.md` como buzón de triage; nunca implementes cambios desde allí sin promoverlos antes a `pending.md`.
+**Autonomía Operativa del Agente:** El usuario nunca necesita conocer ni ejecutar manualmente `fspec req:new`, `fspec sync`, `fspec check` ni `fspec resolve`. El agente ejecuta el CLI de forma autónoma en cada punto de control y solo pide decisiones funcionales o aprobación de plan.
 
 Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/backlog/versioning-strategy.md`:
 
 | Tipo de Cambio | Impacto | Carril Activado | Ceremonia Requerida |
 | :--- | :--- | :--- | :--- |
-| Nuevas vistas, rutas, componentes complejos, cambio de sistema de diseño o upgrade `MAJOR` de dependencias que altere `src/` | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/ui-grill`) -> Enriquecer o crear Flujo UX (`UF-*`) + Matriz Heurística FSM -> Tokens/Rutas/Componentes/Estado -> Detalle de Cambio (`--with-change-spec`) + Test *Spec-First* (Unit+`axe` / Playwright E2E) -> `pending.md` -> Gatekeeper `/plan`. |
-| Ajuste cosmético menor, fix de accesibilidad, bug de estado local o parche de seguridad compatible / `overrides` en lockfile sin alterar rutas/contratos | `PATCH` | **Carril Fast-Track (Micro-Spec)** | Omite crear flujos UX nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`), pero si el fix descubre un estado borde o regla a11y faltante en un flujo existente, vincula y enriquece ese `UF-*` mediante `--uf`. Registra bloque compacto en `pending.md` (con `--with-change-spec` opcional si hay diagnostico complejo), aplica `/diagnose` + test de regresión en rojo, pide confirmación breve y aplica el fix. |
+| Nuevas vistas, rutas, componentes complejos, cambio de sistema de diseño o upgrade `MAJOR` de dependencias que altere `src/` | `MAJOR` / `MINOR` | **Carril Completo** | `1.` Entrevista (`/ui-grill`) -> `2.` Enriquecer o crear `UF-*` + Matriz FSM + tokens/técnicos -> `3.` Registrar `REQ-UI-*` en `pending.md` (`--with-change-spec`) -> `4.` Pruebas *Spec-First* (en rojo) -> `5.` `fspec sync && fspec check` -> `6.` Gatekeeper `/plan` (Aprobación). |
+| Ajuste cosmético menor, fix de accesibilidad, bug de estado local o parche de seguridad compatible / `overrides` en lockfile sin alterar rutas/contratos | `PATCH` | **Carril Fast-Track (Micro-Spec)** | `1.` Bloque compacto en `pending.md` + `fspec sync` (`Referencia Funcional: N/A (PATCH / Fast-Track)` o `--uf` si enriquece un `UF-*` existente; `--with-change-spec` opcional) -> `2.` `/diagnose` (o `gh` + auditor local) + test de regresión en rojo -> `3.` Confirmación breve. |
 
 ---
 
@@ -39,20 +40,35 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
    - `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md` si cambian Web Vitals, políticas XSS/CSP, variables públicas o pipeline.
 4. **Historial Rolling Window:** Mantén `## Historial de Revisiones` con un máximo de **3 filas** por documento.
 
-### Paso 3: Backlog, Detalle de Cambio (Capa 3) y Puerta de Enlace (`/plan`)
-1. **Trazabilidad obligatoria `UF-* -> REQ-UI-* -> Change Spec`:** Todo flujo `docs/functional/user-flows/UF-*.md` debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`. En `MAJOR` y `MINOR` es obligatorio generar y enlazar el **Detalle de Cambio** (`docs/backlog/changes/<REQ-ID>.md`) usando `--with-change-spec`:
-   `fspec req:new ... --version v0.X.0 --with-change-spec`.
-2. Sincroniza índices y valida integridad con `fspec sync` y `fspec check` (usa `fspec check --strict-backlog` para exigir cobertura de todo `UF-*.md` activo y validar los enlaces del Detalle de Cambio).
-3. Genera el test inicial (*Spec-First*) con `.spec/templates/_template_ui_test.md` (y `_template_e2e_test.md` en flujos críticos).
-4. Presenta el plan acotado a las fronteras del `REQ-UI-*` (`/plan`) y **detén la ejecución hasta recibir aprobación explícita**.
+### Paso 3: Registrar `REQ-UI-*` en `pending.md` (`--with-change-spec`)
+**Trazabilidad obligatoria `UF-* -> REQ-UI-* -> Change Spec`:** Todo flujo `docs/functional/user-flows/UF-*.md` debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`. En `MAJOR` y `MINOR` es obligatorio generar y enlazar el **Detalle de Cambio** (`docs/backlog/changes/<REQ-ID>.md`) usando `--with-change-spec`:
+`fspec req:new ... --version v0.X.0 --with-change-spec`.
+
+### Paso 4: Pruebas Spec-First (en rojo)
+Genera el test inicial (*Spec-First*) en rojo con `.spec/templates/_template_ui_test.md` (y `_template_e2e_test.md` en flujos críticos).
+
+### Paso 5: `fspec sync && fspec check`
+Sincroniza índices y valida integridad de forma autónoma con `fspec sync && fspec check` (usa `fspec check --strict-backlog` para exigir cobertura de todo `UF-*.md` activo y validar los enlaces del Detalle de Cambio).
+
+### Paso 6: Gatekeeper `/plan` (Aprobación)
+Presenta el plan acotado a las fronteras del `REQ-UI-*` (`/plan`) y **detén la ejecución hasta recibir aprobación explícita**.
 
 ---
 
 ## FLUJO DEL CARRIL FAST-TRACK (`PATCH` / Hotfix)
-1. Verifica que no cambia rutas públicas, contratos de API ni APIs públicas de componentes compartidos.
-2. Registra bloque compacto `REQ-UI-[DOMINIO]-[XXX]` en `docs/backlog/pending.md`: usa `Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto, o vincula un `UF-*` existente mediante `--uf` cuando el fix revele estados borde o reglas de accesibilidad faltantes para enriquecerlo. Usa `--with-change-spec` de forma opcional si el diagnóstico `/diagnose` requiere documentar el análisis paso a paso.
-3. Solicita confirmación breve listando los archivos exactos a tocar.
-4. Ejecuta `/diagnose` (reproduce, aísla, formula hipótesis) y escribe primero el test de regresión en rojo antes de aplicar la corrección mínima.
+1. **Bloque compacto en `pending.md` + `fspec sync`:** Verifica que no cambia rutas públicas, contratos de API ni APIs públicas de componentes compartidos. Registra bloque compacto `REQ-UI-[DOMINIO]-[XXX]` en `docs/backlog/pending.md` (`Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto, o `--uf` cuando el fix revele estados borde o reglas de accesibilidad faltantes para enriquecer un `UF-*` existente; `--with-change-spec` opcional si `/diagnose` es complejo) y ejecuta `fspec sync`.
+2. **`/diagnose` (o `gh` + auditor local) + test de regresión en rojo:** Ejecuta `/diagnose` (reproduce, aísla, formula hipótesis) — o diagnóstico `gh` + auditor local en seguridad — y escribe primero el test de regresión en rojo antes de aplicar la corrección mínima.
+3. **Confirmación breve:** Solicita confirmación breve listando los archivos exactos a tocar antes de pasar al tramo común (Pasos 7-12).
+
+---
+
+## TRAMO COMÚN DE EJECUCIÓN Y CIERRE (Pasos 7-12)
+7. **Implementación acotada a `Fronteras y Artefactos`:** Edita únicamente archivos declarados `[NEW]`/`[MODIFY]`/`[DELETE]` en `docs/backlog/pending.md`. Si el hook `PreToolUse` bloquea una edición, registra o actualiza el `REQ-UI-*` y su versión SemVer en `pending.md`; nunca evadas el hook.
+8. **Verificación en bucle hasta 100% en verde:** Ejecuta pruebas (Vitest/Jest, typecheck, build, `axe-core`, Playwright cuando aplique) en bucle hasta lograr 100% en verde; si alguna falla, vuelve al paso 7.
+9. **`/code-review` + Checklist `Pre-Resolve` + criterios `[x]`:** Realiza `/code-review` del diff (reglas anti-AI slop, cero valores CSS quemados, foco accesible y XSS), atiende el **Checklist `Pre-Resolve`** (enriquecer docs vivos funcionales `UF-*`, diseño `tokens-and-themes.md` y técnicos impactados — `component-hierarchy.md`, `routing-and-rendering.md`, `data-fetching-and-state.md`, `tech-stack.md`, `deployment-strategy.md` — manteniendo `<= 3` filas en `## Historial de Revisiones`, o declarar `Sin impacto`), y marca los criterios `[x]` en `docs/backlog/pending.md` (y `status: Completado` en `docs/backlog/changes/<REQ-ID>.md` si aplica).
+10. **`fspec sync && fspec check` + Graphify condicional:** Ejecuta `fspec sync && fspec check` (y `--security` si aplica). Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
+11. **Resolución por CLI:** Ejecuta `fspec resolve <REQ-UI-ID>` (añadiendo `--bump` solo al completar la versión del hito).
+12. **Confirmación de cierre:** Confirma `pending.md` limpio y archivado en `docs/backlog/changelog.md` (el enlace `- **Detalle de Cambio:**` se preserva en `changelog.md`), con validación automática del hook `Stop` al cerrar el turno.
 
 ---
 
@@ -64,9 +80,9 @@ Si una solicitud toca una ruta o módulo listado en `docs/functional/index.md` b
 
 ---
 
-## CICLO OBLIGATORIO DE GRAPHIFY Y REVISIÓN
-1. **Antes de Editar:** Si existe `graphify-out/graph.json`, consulta dependencias (`graphify query` / `graphify path`).
-2. **Al Finalizar Tests (Cierre Pre-Resolve):** Revisa el diff (`/code-review`) verificando reglas anti-AI slop, ausencia de valores CSS quemados y foco accesible, ejecuta `graphify update` respetando `.graphifyignore`, y ejecuta `fspec resolve REQ-UI-*` atendiendo el **Checklist Pre-Resolve**: confirma o enriquece tanto los **Documentos Vivos Funcionales (`UF-*`)** (incluso en `PATCH` si se descubrieron estados borde o reglas a11y faltantes) como las **Referencias Técnicas y de Diseño** impactadas (`docs/design/tokens-and-themes.md`, `docs/technical/component-hierarchy.md`, `docs/technical/routing-and-rendering.md`, `docs/technical/data-fetching-and-state.md`, `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md`) manteniendo `## Historial de Revisiones` <= 3 filas, o declara explícitamente `Sin impacto tecnico/diseno`. El enlace `- **Detalle de Cambio:**` se preserva en `docs/backlog/changelog.md`.
+## CICLO DE GRAPHIFY
+- **Antes de Editar:** Si existe `graphify-out/graph.json`, consulta dependencias (`graphify query` / `graphify path`).
+- **Al Cerrar (Paso 10):** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
 
 ---
 
