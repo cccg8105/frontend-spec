@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
-from frontend_spec.commands.sync_index_cmd import run_sync_index
+from frontend_spec.commands.sync_index_cmd import collect_active_requirements, run_sync_index
 from frontend_spec.common import read_config_settings
 from frontend_spec.detector.version_extractor import (
     compare_versions,
@@ -85,9 +85,13 @@ def run_resolve(
         print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/items/{item_file_found.name}")
 
     v_match = re.search(r"-\s*\*\*Versión Objetivo:\*\*\s*`?([^\n`]+)`?", req_block)
-    target_version = v_match.group(1).strip() if v_match else "v0.1.0"
-    if not target_version.startswith("v"):
-        target_version = f"v{target_version}"
+    raw_ver = v_match.group(1).strip() if v_match else "v0.1.0"
+    if raw_ver.upper() == "N/A":
+        target_version = "N/A"
+    elif raw_ver.startswith(("v", "V")):
+        target_version = f"v{raw_ver[1:]}"
+    else:
+        target_version = f"v{raw_ver}"
 
     # 1. Sincronizar indices y bloque SYNC:ITEMS
     run_sync_index(project_root)
@@ -198,5 +202,29 @@ def run_resolve(
         raw_refs = tech_refs_match.group(1).strip()
         if raw_refs and not re.match(r"^`?N/A\b", raw_refs, re.IGNORECASE):
             print(f"[INFO] Checklist Pre-Resolve (Referencias Tecnicas a confirmar/actualizar): {raw_refs}")
+
+    def _norm_ver(ver: str) -> str:
+        v = (ver or "").strip().strip("` ")
+        if not v or v.upper() == "N/A":
+            return "N/A"
+        return f"v{v[1:]}" if v.startswith(("v", "V")) else f"v{v}"
+
+    active_reqs = collect_active_requirements(pending_file.parent)
+    remaining_in_milestone = sum(
+        1 for req in active_reqs if _norm_ver(req.get("target_version", "")) == target_version
+    )
+    if re.match(r"^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$", target_version):
+        if auto_bump or remaining_in_milestone == 0:
+            print(
+                f"[RELEASE-HINT] Hito {target_version} listo para corte de release.\n"
+                "Si ya integraste los cambios en 'main' y deseas publicar:\n"
+                f'  1. git tag -a {target_version} -m "Release {target_version}"\n'
+                "  2. git push origin main --follow-tags\n"
+                f"  3. gh release create {target_version} --generate-notes"
+            )
+        elif remaining_in_milestone > 0:
+            print(
+                f"[INFO] Quedan {remaining_in_milestone} requerimiento(s) activo(s) en {target_version} antes del corte de release."
+            )
 
     return True

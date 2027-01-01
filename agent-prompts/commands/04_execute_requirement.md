@@ -27,5 +27,6 @@ Lee únicamente el bloque `REQ-UI-*` activo en `docs/backlog/pending.md`, su `De
   - Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
 - **Paso 11 — Resolución por CLI:**
   - Ejecuta `fspec resolve <REQ-UI-ID>` (añadiendo `--bump` solo al completar la versión del hito).
-- **Paso 12 — Confirmación de cierre:**
+- **Paso 12 — Confirmación de cierre y sugerencia de release:**
   - Confirma `pending.md` limpio y archivado en `docs/backlog/changelog.md` (el enlace `- **Detalle de Cambio:**` permanece archivado en `changelog.md`), con validación automática del hook `Stop` al cerrar el turno.
+  - Si `fspec resolve` emite `[RELEASE-HINT]`, propón explícitamente al usuario crear el tag `vX.Y.Z` y el GitHub Release tras integrar los cambios en `main` (nunca crees ni hagas push de tags de forma silenciosa).

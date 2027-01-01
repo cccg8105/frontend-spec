@@ -77,11 +77,15 @@ Aplica para nuevas vistas, rutas, componentes complejos, cambios en el sistema d
    # Integración en main -> despliega a Staging (sin subir versión de package.json aún):
    fspec resolve REQ-UI-DASH-001
 
-   # Promoción a Producción -> actualiza package.json y corta el tag anotado:
+   # Promoción a Producción -> actualiza package.json y, si resolve emite [RELEASE-HINT],
+   # el agente propone al usuario cortar el tag y GitHub Release tras integrar en main
+   # (nunca crea ni hace push de tags de forma silenciosa):
    fspec resolve REQ-UI-DASH-001 --bump
    git tag -a v1.1.0 -m "Release v1.1.0"
+   git push origin main --follow-tags
+   gh release create v1.1.0 --generate-notes
    ```
-   *(Para pipelines, sincronización de `.env.example` + GitHub Environments `vars.*`, cabeceras caché/CSP y pre-vuelo con `gh variable/secret list`, apoya la operación en la skill `frontend-deploy`).*
+   *(Cuando `fspec resolve` detecta que no quedan requerimientos activos en el hito o se ejecuta `--bump`, emite `[RELEASE-HINT] Hito vX.Y.Z listo para corte de release` con los comandos anteriores; el agente debe proponerlos al usuario tras el merge a `main` sin ejecutarlos silenciosamente. Para pipelines, sincronización de `.env.example` + GitHub Environments `vars.*`, cabeceras caché/CSP y pre-vuelo con `gh variable/secret list`, apoya la operación en la skill `frontend-deploy`).*
 
 ---
 

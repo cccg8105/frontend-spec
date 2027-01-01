@@ -12,5 +12,3 @@ _Sin requerimientos activos._
 <!-- SYNC:ITEMS:END -->
 
 ## Milestone v1.4.0
-
-*(Sin requerimientos pendientes. Ejecuta el protocolo para registrar el primero).*
