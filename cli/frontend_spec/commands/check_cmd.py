@@ -5,6 +5,10 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from frontend_spec.commands.sync_index_cmd import (
+    collect_active_requirements,
+    render_pending_items_block,
+)
 from frontend_spec.validator.schema_validator import (
     count_rolling_history_rows,
     extract_design_tokens_summary,
@@ -117,13 +121,8 @@ def _read_pre_tool_use_mode(
 
 
 def _extract_active_requirements(pending_file: Path) -> List[Dict[str, Any]]:
-    """Extrae requerimientos REQ-UI-* activos de pending.md ignorando bloques cercados."""
-    if not pending_file.is_file():
-        return []
-    content = pending_file.read_text(encoding="utf-8")
-    stripped_content = re.sub(r"```.*?```", "", content, flags=re.DOTALL)
-    raw_blocks = _PENDING_REQ_BLOCK_RE.findall(stripped_content)
-    return [extract_requirement_data(block) for block in raw_blocks]
+    """Extrae requerimientos REQ-UI-* activos de pending.md y docs/backlog/items/*.md."""
+    return collect_active_requirements(pending_file.parent)
 
 
 def _normalize_guard_target(project_root: Path, raw_path: str) -> Optional[str]:
@@ -309,8 +308,12 @@ def _collect_declared_functional_refs(docs_dir: Path) -> Tuple[Set[str], Set[str
     declared_ids: Set[str] = set()
     backlog_dir = docs_dir / "backlog"
 
-    for fname in ("pending.md", "changelog.md"):
-        fpath = backlog_dir / fname
+    files_to_scan: List[Path] = [backlog_dir / "pending.md", backlog_dir / "changelog.md"]
+    items_dir = backlog_dir / "items"
+    if items_dir.is_dir():
+        files_to_scan.extend(sorted(items_dir.glob("*.md")))
+
+    for fpath in files_to_scan:
         if not fpath.exists():
             continue
         raw = fpath.read_text(encoding="utf-8")
@@ -493,13 +496,24 @@ def _validate_design_and_technical_docs(
 
 
 def _validate_backlog(
-    project_root: Path, docs_dir: Path, req_schema: Dict, errors: List[str]
+    project_root: Path,
+    docs_dir: Path,
+    req_schema: Dict,
+    errors: List[str],
+    warnings: List[str],
+    strict_backlog: bool = False,
 ) -> Tuple[Set[str], bool]:
     backlog_dir = docs_dir / "backlog"
-    for name in ("index.md", "audit-proposals.md"):
+    for name in ("index.md", "audit-proposals.md", "pending.md"):
         doc_p = backlog_dir / name
         if doc_p.exists():
             _check_markdown_links(doc_p, errors)
+
+    items_dir = backlog_dir / "items"
+    if items_dir.is_dir():
+        for item_p in sorted(items_dir.glob("*.md")):
+            if not item_p.name.startswith("_") and item_p.name != "index.md":
+                _check_markdown_links(item_p, errors)
 
     pending_file = backlog_dir / "pending.md"
     declared_artifacts: Set[str] = set()
@@ -509,9 +523,38 @@ def _validate_backlog(
         errors.append("Falta el archivo obligatorio docs/backlog/pending.md")
         return declared_artifacts, has_active_reqs
 
-    active_reqs = _extract_active_requirements(pending_file)
+    active_reqs = collect_active_requirements(backlog_dir)
     print(f"[INFO] Requerimientos activos analizados en backlog: {len(active_reqs)}")
     has_active_reqs = len(active_reqs) > 0
+
+    pending_raw = pending_file.read_text(encoding="utf-8")
+    sync_match = re.search(
+        r"<!--\s*SYNC:ITEMS:START\s*-->(.*?)<!--\s*SYNC:ITEMS:END\s*-->",
+        pending_raw,
+        re.DOTALL,
+    )
+    has_per_file = any(r.get("_source") == "per-file" for r in active_reqs)
+    if sync_match:
+        expected_items = render_pending_items_block(active_reqs).strip()
+        actual_items = sync_match.group(1).strip()
+        if actual_items != expected_items:
+            drift_msg = (
+                "Desincronizacion en docs/backlog/pending.md (<!-- SYNC:ITEMS:START/END -->): "
+                "el bloque consolidado no coincide con los requerimientos activos (ejecuta 'frontend-spec sync')."
+            )
+            if strict_backlog:
+                errors.append(drift_msg)
+            else:
+                warnings.append(drift_msg)
+    elif has_per_file:
+        drift_msg = (
+            "docs/backlog/pending.md no contiene marcadores <!-- SYNC:ITEMS:START/END --> "
+            "para enlazar los archivos de docs/backlog/items/ (ejecuta 'frontend-spec sync')."
+        )
+        if strict_backlog:
+            errors.append(drift_msg)
+        else:
+            warnings.append(drift_msg)
 
     for req_data in active_reqs:
         req_id = req_data["id"] or "REQ-UNKNOWN"
@@ -734,7 +777,9 @@ def run_check(
 
     _validate_functional_docs(docs_dir, uf_schema, errors, warnings, strict_backlog=strict_backlog)
     _validate_design_and_technical_docs(docs_dir, errors, warnings)
-    declared_artifacts, has_active_reqs = _validate_backlog(project_root, docs_dir, req_schema, errors)
+    declared_artifacts, has_active_reqs = _validate_backlog(
+        project_root, docs_dir, req_schema, errors, warnings, strict_backlog=strict_backlog
+    )
     _validate_spec_json_sidecars(project_root, errors)
 
     for md_file in sorted(docs_dir.rglob("*.md")):

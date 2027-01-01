@@ -2,6 +2,7 @@ import datetime
 import re
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 from frontend_spec.commands.sync_index_cmd import run_sync_index
 from frontend_spec.common import read_config_settings
@@ -30,23 +31,65 @@ def run_resolve(
         return False
 
     pending_content = pending_file.read_text(encoding="utf-8")
+    stripped_pending = re.sub(
+        r"<!--\s*SYNC:ITEMS:START\s*-->.*?<!--\s*SYNC:ITEMS:END\s*-->",
+        "",
+        pending_content,
+        flags=re.DOTALL,
+    )
     pattern = rf"(###\s*\[{re.escape(req_id)}\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)"
     match = re.search(pattern, pending_content, re.DOTALL)
-    if not match:
-        print(f"[ERROR] Requerimiento {req_id} no encontrado en docs/backlog/pending.md.")
-        return False
+    # Asegurar que no coincidió dentro de SYNC:ITEMS
+    sync_m = re.search(
+        r"<!--\s*SYNC:ITEMS:START\s*-->.*?<!--\s*SYNC:ITEMS:END\s*-->",
+        pending_content,
+        re.DOTALL,
+    )
+    if match and sync_m and sync_m.start() <= match.start() < sync_m.end():
+        match = re.search(pattern, stripped_pending, re.DOTALL)
 
-    req_block = re.sub(r"(?:\r?\n---\s*)+\Z", "", match.group(1).strip()).strip()
+    item_file_found: Optional[Path] = None
+    item_content = ""
+    if match and not (sync_m and sync_m.start() <= match.start() < sync_m.end()):
+        req_block = re.sub(r"(?:\r?\n---\s*)+\Z", "", match.group(1).strip()).strip()
+        new_pending = pending_content[: match.start()] + pending_content[match.end() :]
+        new_pending = re.sub(r"\n{3,}", "\n\n", new_pending).rstrip() + "\n"
+        pending_file.write_text(new_pending, encoding="utf-8")
+        print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/pending.md")
+    else:
+        items_dir = docs_dir / "backlog" / "items"
+        if items_dir.is_dir():
+            cand = items_dir / f"{req_id}.md"
+            candidates = [cand] if cand.is_file() else sorted(items_dir.glob("*.md"))
+            for fpath in candidates:
+                if fpath.name.startswith("_") or fpath.name == "index.md":
+                    continue
+                txt = fpath.read_text(encoding="utf-8")
+                m_item = re.search(pattern, txt, re.DOTALL)
+                if m_item:
+                    item_file_found = fpath
+                    item_content = txt
+                    match = m_item
+                    break
+        if not item_file_found or not match:
+            print(
+                f"[ERROR] Requerimiento {req_id} no encontrado en docs/backlog/pending.md ni en docs/backlog/items/."
+            )
+            return False
+        req_block = re.sub(r"(?:\r?\n---\s*)+\Z", "", match.group(1).strip()).strip()
+        remaining = (item_content[: match.start()] + item_content[match.end() :]).strip()
+        if not remaining:
+            item_file_found.unlink()
+        else:
+            item_file_found.write_text(remaining + "\n", encoding="utf-8")
+        print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/items/{item_file_found.name}")
+
     v_match = re.search(r"-\s*\*\*Versión Objetivo:\*\*\s*`?([^\n`]+)`?", req_block)
     target_version = v_match.group(1).strip() if v_match else "v0.1.0"
     if not target_version.startswith("v"):
         target_version = f"v{target_version}"
 
-    # 1. Retirar de pending.md y sincronizar indice
-    new_pending = pending_content[: match.start()] + pending_content[match.end() :]
-    new_pending = re.sub(r"\n{3,}", "\n\n", new_pending).rstrip() + "\n"
-    pending_file.write_text(new_pending, encoding="utf-8")
-    print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/pending.md")
+    # 1. Sincronizar indices y bloque SYNC:ITEMS
     run_sync_index(project_root)
 
     # 2. Registrar en changelog.md

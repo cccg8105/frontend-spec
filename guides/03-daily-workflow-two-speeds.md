@@ -18,6 +18,7 @@ flowchart LR
 ```
 
 - **Regla "Enriquecer antes de crear":** Antes de abrir un `UF-*` nuevo, consulta `docs/functional/index.md`; si la ruta o capacidad ya existe, enriquece el `UF-*` actual y registra el ajuste en `## Historial de Revisiones` (Rolling Window `<= 3` filas).
+- **Backlog `single-file` vs `--per-file` (`--multi-file`) y `SYNC:ITEMS`:** Por defecto `fspec req:new` escribe inline en `docs/backlog/pending.md` (`single-file`). Si trabajas con múltiples ramas o agentes concurrentes, usa `--per-file` (alias `--multi-file`, o configura `backlog.mode: multi-file` en `.spec/config.yaml`) para crear `docs/backlog/items/<REQ-ID>.md`. En ambos modos, `fspec sync` regenera el bloque `<!-- SYNC:ITEMS:START/END -->` en `pending.md` agrupando los ítems activos por `## Milestone vX.Y.Z` (SemVer ascendente) con el impacto máximo agregado (`MAJOR > MINOR > PATCH`), lo que determina el próximo bump SemVer al ejecutar `fspec resolve --bump`.
 - **Detalle de Cambio (`--with-change-spec`):** Obligatorio en `MAJOR` y `MINOR` (`docs/backlog/changes/<REQ-ID>.md` desde `.spec/templates/_template_change_spec.md`), y opcional en `PATCH`. Su enlace `- **Detalle de Cambio:**` se preserva en `changelog.md` al resolver.
 
 ---

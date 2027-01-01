@@ -40,9 +40,10 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto según `docs/
    - `docs/technical/tech-stack.md` y `docs/technical/deployment-strategy.md` si cambian Web Vitals, políticas XSS/CSP, variables públicas o pipeline.
 4. **Historial Rolling Window:** Mantén `## Historial de Revisiones` con un máximo de **3 filas** por documento.
 
-### Paso 3: Registrar `REQ-UI-*` en `pending.md` (`--with-change-spec`)
-**Trazabilidad obligatoria `UF-* -> REQ-UI-* -> Change Spec`:** Todo flujo `docs/functional/user-flows/UF-*.md` debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` siguiendo `agent-prompts/commands/03_create_requirement.md`. En `MAJOR` y `MINOR` es obligatorio generar y enlazar el **Detalle de Cambio** (`docs/backlog/changes/<REQ-ID>.md`) usando `--with-change-spec`:
-`fspec req:new ... --version v0.X.0 --with-change-spec`.
+### Paso 3: Registrar `REQ-UI-*` en `pending.md` o `items/` (`--with-change-spec`)
+**Trazabilidad obligatoria `UF-* -> REQ-UI-* -> Change Spec`:** Todo flujo `docs/functional/user-flows/UF-*.md` debe quedar vinculado a su `REQ-UI-*` en `docs/backlog/pending.md` (modo `single-file` por defecto) o en `docs/backlog/items/<REQ-ID>.md` (modo `multi-file` mediante `--per-file` / `--multi-file`, o `backlog.mode: multi-file` en `.spec/config.yaml`), siguiendo `agent-prompts/commands/03_create_requirement.md`. En `MAJOR` y `MINOR` es obligatorio generar y enlazar el **Detalle de Cambio** (`docs/backlog/changes/<REQ-ID>.md`) usando `--with-change-spec`:
+`fspec req:new ... --version v0.X.0 --with-change-spec` (añade `--per-file` para evitar conflictos de merge en equipos concurrentes).
+El bloque `<!-- SYNC:ITEMS:START/END -->` de `docs/backlog/pending.md` agrupa todos los requerimientos activos (inline y `items/*.md`) por `## Milestone vX.Y.Z` en orden SemVer ascendente y calcula el impacto máximo agregado (`MAJOR > MINOR > PATCH`) por hito para determinar el próximo bump SemVer al ejecutar `fspec resolve --bump`.
 
 ### Paso 4: Pruebas Spec-First (en rojo)
 Genera el test inicial (*Spec-First*) en rojo con `.spec/templates/_template_ui_test.md` (y `_template_e2e_test.md` en flujos críticos).

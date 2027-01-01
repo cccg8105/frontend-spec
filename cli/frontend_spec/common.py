@@ -83,6 +83,7 @@ def read_config_settings(project_root: Path) -> Dict[str, str]:
         "versioning_scheme": "semver",
         "manifest_path": "package.json",
         "manifest_format": "json",
+        "backlog_mode": "single-file",
     }
     cfg = project_root / ".spec" / "config.yaml"
     if not cfg.exists():
@@ -121,5 +122,16 @@ def read_config_settings(project_root: Path) -> Dict[str, str]:
     m_fmt = re.search(r"^\s*format:\s*[\"']?([^\"'\r\n#]+)", raw, re.MULTILINE)
     if m_fmt:
         settings["manifest_format"] = m_fmt.group(1).strip().strip("\"'")
+
+    m_backlog = re.search(
+        r"(?m)^backlog:\s*\r?\n(?:[ \t]+[^\r\n]*\r?\n)*?[ \t]+mode:\s*[\"']?([^\"'\r\n#]+)",
+        raw,
+    )
+    if m_backlog:
+        b_mode = m_backlog.group(1).strip().strip("\"'").lower()
+        if b_mode in ("multi-file", "per-file"):
+            settings["backlog_mode"] = "multi-file"
+        elif b_mode == "single-file":
+            settings["backlog_mode"] = "single-file"
 
     return settings

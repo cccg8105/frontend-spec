@@ -168,8 +168,9 @@ def run_new_req(
     fast_track: bool = False,
     from_audit: Optional[str] = None,
     with_change_spec: bool = False,
+    per_file: Optional[bool] = None,
 ) -> Optional[str]:
-    """Registra un requerimiento REQ-UI-* en docs/backlog/pending.md y sincroniza indices."""
+    """Registra un requerimiento REQ-UI-* en pending.md o items/<REQ-ID>.md y sincroniza indices."""
     project_root = Path(project_root).resolve()
     pending_file = project_root / "docs" / "backlog" / "pending.md"
     changelog_file = project_root / "docs" / "backlog" / "changelog.md"
@@ -195,9 +196,15 @@ def run_new_req(
 
     pending_content = pending_file.read_text(encoding="utf-8")
     changelog_content = changelog_file.read_text(encoding="utf-8") if changelog_file.exists() else ""
+    items_dir = project_root / "docs" / "backlog" / "items"
+    items_content = ""
+    if items_dir.is_dir():
+        items_content = "\n".join(
+            p.read_text(encoding="utf-8") for p in sorted(items_dir.glob("*.md"))
+        )
 
     domain_upper = re.sub(r"[^A-Z0-9]", "", domain.upper()) or "CORE"
-    combined = pending_content + "\n" + changelog_content
+    combined = pending_content + "\n" + changelog_content + "\n" + items_content
     existing_ids = re.findall(rf"REQ-(?:UI-)?{domain_upper}-(\d+)", combined)
     next_num = max(int(i) for i in existing_ids) + 1 if existing_ids else 1
     req_id = f"REQ-UI-{domain_upper}-{next_num:03d}"
@@ -206,7 +213,13 @@ def run_new_req(
     profile = build_profile_context(project_root, ecosystem_key=cfg["ecosystem"])
 
     if not target_version:
-        v_match = re.search(r"##\s+Milestone\s+([^\s\n]+)", pending_content)
+        stripped_for_ms = re.sub(
+            r"<!--\s*SYNC:ITEMS:START\s*-->.*?<!--\s*SYNC:ITEMS:END\s*-->",
+            "",
+            pending_content,
+            flags=re.DOTALL,
+        )
+        v_match = re.search(r"##\s+Milestone\s+([^\s\n]+)", stripped_for_ms)
         target_version = v_match.group(1).strip() if v_match else cfg["current_milestone"]
 
     is_fast_track = fast_track or (impact.upper() == "PATCH")
@@ -286,14 +299,27 @@ def run_new_req(
 - [ ] Pruebas unitarias (`axe-core`) y E2E Playwright en viewports pasando al 100%.
 """
 
-    updated_pending = _insert_req_under_milestone(pending_content, req_block, target_version)
-    pending_file.write_text(updated_pending, encoding="utf-8")
+    use_per_file = (
+        per_file
+        if per_file is not None
+        else (cfg.get("backlog_mode") == "multi-file")
+    )
+
+    if use_per_file:
+        items_dir.mkdir(parents=True, exist_ok=True)
+        item_file = items_dir / f"{req_id}.md"
+        item_file.write_text(req_block.strip() + "\n", encoding="utf-8")
+        dest_label = f"docs/backlog/items/{req_id}.md"
+    else:
+        updated_pending = _insert_req_under_milestone(pending_content, req_block, target_version)
+        pending_file.write_text(updated_pending, encoding="utf-8")
+        dest_label = "docs/backlog/pending.md"
 
     if from_audit and _mark_audit_promoted(project_root, from_audit, req_id):
         print(f"[OK] Estado actualizado en audit-proposals.md: Promovido a {req_id}")
 
     run_sync_index(project_root)
-    print(f"[OK] Requerimiento creado: {req_id} en docs/backlog/pending.md")
+    print(f"[OK] Requerimiento creado: {req_id} en {dest_label}")
     if not is_fast_track:
         print(f"[INFO] Crea/actualiza '{resolved_uf}' antes de ejecutar 'frontend-spec check'.")
     elif clean_uf_ref:

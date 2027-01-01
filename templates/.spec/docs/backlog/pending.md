@@ -8,6 +8,10 @@
 
 ---
 
+<!-- SYNC:ITEMS:START -->
+_Sin requerimientos activos._
+<!-- SYNC:ITEMS:END -->
+
 ## Milestone {{MILESTONE_VERSION}}
 
 *(Sin requerimientos pendientes. Ejecuta el protocolo para registrar el primero).*
