@@ -1,7 +1,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from frontend_spec.validator.schema_validator import (
     export_w3c_design_tokens,
@@ -82,6 +82,8 @@ def _read_detected_domains(project_root: Path) -> List[str]:
 
 
 _PRIORITY_ORDER = {"P1": 1, "P2": 2, "P3": 3}
+_IMPACT_RANK = {"PATCH": 1, "MINOR": 2, "MAJOR": 3}
+_RANK_TO_IMPACT = {1: "PATCH", 2: "MINOR", 3: "MAJOR"}
 
 
 def _semver_sort_key(version_str: str) -> Tuple[int, Tuple[int, ...], str]:
@@ -95,23 +97,133 @@ def _semver_sort_key(version_str: str) -> Tuple[int, Tuple[int, ...], str]:
     return (1, (), clean)
 
 
+def _normalize_milestone(raw_ver: str) -> str:
+    clean = (raw_ver or "").strip().strip("` ")
+    if not clean or clean.upper() == "N/A":
+        return "N/A"
+    return clean if clean.startswith("v") else f"v{clean}"
+
+
+def collect_active_requirements(backlog_dir: Path) -> List[Dict[str, Any]]:
+    """Recolecta requerimientos REQ-* activos desde pending.md (inline) y docs/backlog/items/*.md."""
+    items: List[Dict[str, Any]] = []
+    pending_file = backlog_dir / "pending.md"
+    if pending_file.is_file():
+        raw_pending = pending_file.read_text(encoding="utf-8")
+        stripped = re.sub(r"```.*?```", "", raw_pending, flags=re.DOTALL)
+        stripped = re.sub(
+            r"<!--\s*SYNC:ITEMS:START\s*-->.*?<!--\s*SYNC:ITEMS:END\s*-->",
+            "",
+            stripped,
+            flags=re.DOTALL,
+        )
+        req_blocks = re.findall(
+            r"(###\s*\[REQ-[A-Z0-9-]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+            stripped,
+            re.DOTALL,
+        )
+        for raw_block in req_blocks:
+            req_data = extract_requirement_data(raw_block)
+            if not req_data.get("id"):
+                continue
+            req_data["_source"] = "inline"
+            req_data["_source_path"] = "pending.md"
+            req_data["_file_path"] = pending_file
+            req_data["_raw_block"] = raw_block
+            items.append(req_data)
+
+    items_dir = backlog_dir / "items"
+    if items_dir.is_dir():
+        for md_file in sorted(items_dir.glob("*.md")):
+            if md_file.name.startswith("_") or md_file.name == "index.md":
+                continue
+            raw_item = md_file.read_text(encoding="utf-8")
+            stripped_item = re.sub(r"```.*?```", "", raw_item, flags=re.DOTALL)
+            req_blocks = re.findall(
+                r"(###\s*\[REQ-[A-Z0-9-]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+                stripped_item,
+                re.DOTALL,
+            )
+            for raw_block in req_blocks:
+                req_data = extract_requirement_data(raw_block)
+                if not req_data.get("id"):
+                    continue
+                req_data["_source"] = "per-file"
+                req_data["_source_path"] = f"items/{md_file.name}"
+                req_data["_file_path"] = md_file
+                req_data["_raw_block"] = raw_block
+                items.append(req_data)
+
+    return items
+
+
+def render_pending_items_block(active_reqs: List[Dict[str, Any]]) -> str:
+    """Renderiza el bloque consolidado <!-- SYNC:ITEMS:START/END --> agrupado por Milestone SemVer."""
+    if not active_reqs:
+        return "_Sin requerimientos activos._"
+
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for req in active_reqs:
+        ms = _normalize_milestone(req.get("target_version") or "")
+        grouped.setdefault(ms, []).append(req)
+
+    sorted_milestones = sorted(grouped.keys(), key=_semver_sort_key)
+    sections: List[str] = []
+
+    for ms in sorted_milestones:
+        ms_reqs = grouped[ms]
+        max_rank = max(
+            _IMPACT_RANK.get((r.get("impact_type") or "PATCH").upper(), 1)
+            for r in ms_reqs
+        )
+        max_impact = _RANK_TO_IMPACT.get(max_rank, "PATCH")
+        ms_reqs_sorted = sorted(
+            ms_reqs,
+            key=lambda r: (
+                _PRIORITY_ORDER.get((r.get("priority") or "P2").upper(), 99),
+                str(r.get("id") or ""),
+            ),
+        )
+
+        lines = [f"## Milestone {ms} (Impacto Máximo: `{max_impact}`)"]
+        for req in ms_reqs_sorted:
+            req_id = str(req.get("id") or "")
+            title = str(req.get("title") or "")
+            priority = str(req.get("priority") or "P2").upper()
+            impact = str(req.get("impact_type") or "MINOR").upper()
+            criteria = req.get("acceptance_criteria") or []
+            if criteria and all(c["completed"] for c in criteria):
+                status = "Completado"
+            elif any(c["completed"] for c in criteria):
+                status = "En Progreso"
+            else:
+                status = "Pendiente"
+
+            if req.get("_source") == "per-file":
+                rel_link = f"./{req['_source_path']}"
+                lines.append(
+                    f"- [{req_id}]({rel_link}) — {title} (`{impact}`, `{priority}`, {status})"
+                )
+            else:
+                lines.append(
+                    f"- `{req_id}` (inline en `pending.md`) — {title} (`{impact}`, `{priority}`, {status})"
+                )
+        sections.append("\n".join(lines))
+
+    return "\n\n".join(sections)
+
+
 def _sync_backlog_index(docs_dir: Path) -> int:
-    pending_file = docs_dir / "backlog" / "pending.md"
-    backlog_index = docs_dir / "backlog" / "index.md"
+    backlog_dir = docs_dir / "backlog"
+    pending_file = backlog_dir / "pending.md"
+    backlog_index = backlog_dir / "index.md"
     if not (pending_file.exists() and backlog_index.exists()):
         return 0
 
-    pending_content = pending_file.read_text(encoding="utf-8")
-    stripped_pending = re.sub(r"```.*?```", "", pending_content, flags=re.DOTALL)
-    req_blocks = re.findall(
-        r"(###\s*\[REQ-[A-Z0-9-]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
-        stripped_pending,
-        re.DOTALL,
-    )
+    active_reqs = collect_active_requirements(backlog_dir)
 
     entries: List[Tuple[Tuple[Tuple[int, Tuple[int, ...], str], int, str], str]] = []
-    for raw_block in req_blocks:
-        req_data = extract_requirement_data(raw_block)
+    for req_data in active_reqs:
         req_id = req_data["id"]
         if not req_id:
             continue
@@ -124,11 +236,7 @@ def _sync_backlog_index(docs_dir: Path) -> int:
             status = "Pendiente"
 
         raw_ver = (req_data.get("target_version") or "").strip()
-        ver_disp = (
-            raw_ver
-            if (not raw_ver or raw_ver.startswith("v") or raw_ver.upper() == "N/A")
-            else f"v{raw_ver}"
-        ) or "N/A"
+        ver_disp = _normalize_milestone(raw_ver)
         priority = (req_data["priority"] or "P2").upper()
         impact = req_data["impact_type"] or "MINOR"
 
@@ -154,13 +262,31 @@ def _sync_backlog_index(docs_dir: Path) -> int:
     else:
         table_md = "_Sin requerimientos pendientes en el milestone actual._"
 
-    updated = _replace_sync_section(
+    updated_index = _replace_sync_section(
         backlog_index.read_text(encoding="utf-8"),
         "BACKLOG_TABLE",
         r"##\s*Resumen del Milestone Activo[^\n]*",
         table_md,
     )
-    backlog_index.write_text(updated, encoding="utf-8")
+    backlog_index.write_text(updated_index, encoding="utf-8")
+
+    pending_content = pending_file.read_text(encoding="utf-8")
+    has_per_file = any(r.get("_source") == "per-file" for r in active_reqs)
+    has_items_markers = (
+        "<!-- SYNC:ITEMS:START -->" in pending_content
+        and "<!-- SYNC:ITEMS:END -->" in pending_content
+    )
+    if has_items_markers or has_per_file:
+        items_block = render_pending_items_block(active_reqs)
+        updated_pending = _replace_sync_section(
+            pending_content,
+            "ITEMS",
+            r"##\s*Resumen de Requerimientos Activos[^\n]*",
+            items_block,
+        )
+        if updated_pending != pending_content:
+            pending_file.write_text(updated_pending, encoding="utf-8")
+
     return len(rows)
 
 

@@ -122,6 +122,14 @@ def main() -> None:
         default=False,
         help="Crea y enlaza docs/backlog/changes/<REQ-ID>.md desde el blueprint canonico",
     )
+    req_p.add_argument(
+        "--per-file",
+        "--multi-file",
+        dest="per_file",
+        action="store_true",
+        default=None,
+        help="Crea el requerimiento en un archivo independiente docs/backlog/items/<REQ-ID>.md",
+    )
     req_p.add_argument("--from-audit", dest="from_audit", default=None, help="ID AUDIT-UI-* a promover")
     req_p.add_argument("--dir", default=".", help="Directorio del proyecto")
 
@@ -229,6 +237,7 @@ def main() -> None:
             fast_track=args.fast_track,
             from_audit=args.from_audit,
             with_change_spec=args.with_change_spec,
+            per_file=args.per_file,
         )
         sys.exit(0 if req_id else 1)
     elif args.command == "sync":
