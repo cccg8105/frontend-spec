@@ -19,6 +19,9 @@ Las versiones del framework se estructuran bajo `MAJOR.MINOR.PATCH` (mientras el
 ## [Unreleased]
 
 ### Added
+- Sugerencia determinista `[RELEASE-HINT]` en `fspec resolve` (`cli/frontend_spec/commands/resolve_cmd.py`) al cerrar el último requerimiento activo de un milestone SemVer `vX.Y.Z` o al pasar `--bump`, proponiendo los comandos `git tag`, `git push --follow-tags` y `gh release create`, e `[INFO]` con los requerimientos restantes en caso contrario.
+- Instrucciones de propuesta explícita de tag `vX.Y.Z` y GitHub Release tras integrar a `main` (sin crear ni pushear tags silenciosamente) en `agent-prompts/AGENTS.md`, `agent-prompts/commands/04_execute_requirement.md` y `guides/03-daily-workflow-two-speeds.md`.
+- Suite de pruebas `cli/tests/test_release_hint.py` cubriendo ítem intermedio, último ítem del milestone y flag `--bump`.
 - Regla operativa del repositorio en `.agents/rules/repo-workflow.md` con ciclo Git por bloque de cambios, actualización obligatoria de `CHANGELOG.md`, prohibición de emojis y versionamiento SemVer vía `python scripts/bump_version.py <X.Y.Z>` y `--check`.
 - Soporte de backlog `--per-file` (alias `--multi-file` y configuración `backlog.mode: multi-file` en `.spec/config.yaml`) en `fspec req:new`, escribiendo requerimientos en `docs/backlog/items/<REQ-ID>.md` y resincronizando automáticamente.
 - Función `collect_active_requirements(backlog_dir)` y renderizador consolidado `<!-- SYNC:ITEMS:START/END -->` en `sync_index_cmd.py` y `templates/.spec/docs/backlog/pending.md`, agrupando ítems inline y de `items/*.md` por `## Milestone vX.Y.Z` (SemVer ascendente) con impacto máximo agregado (`MAJOR > MINOR > PATCH`) para determinar el siguiente bump SemVer.
